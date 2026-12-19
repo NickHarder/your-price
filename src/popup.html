@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Your Price</title>
+    <style>
+      /* The extension family's tokens: cream and ink, Your Price's crimson, rose on the dark ground. */
+      :root {
+        --ground: #f5f1e8;
+        --ink: #1f2430;
+        --muted: #666a76;
+        --hairline: #e4ded1;
+        --accent: #a1122e;
+        --on-accent: #ffffff;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ground: #141a28;
+          --ink: #f5f1e8;
+          --muted: #a9adb8;
+          --hairline: #2a3142;
+          --accent: #f4a3ae;
+          --on-accent: #141a28;
+        }
+      }
+      body {
+        font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+        margin: 0;
+        width: 320px;
+        color: var(--ink);
+        background: var(--ground);
+      }
+      section {
+        padding: 12px 16px;
+      }
+      section + section {
+        border-top: 1px solid var(--hairline);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--hairline);
+      }
+      .brand img {
+        display: block;
+      }
+      h1 {
+        font-size: 15px;
+        font-weight: 700;
+        margin: 0;
+      }
+      h2 {
+        font-size: 13px;
+        margin: 0 0 6px;
+      }
+      p {
+        margin: 0.25rem 0;
+      }
+      .hint,
+      #sites-summary,
+      #last-check,
+      .site-detail {
+        color: var(--muted);
+      }
+      .hint,
+      #last-check {
+        font-size: 12px;
+      }
+      .switch-row {
+        gap: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 600;
+      }
+      button {
+        font: inherit;
+        padding: 0.3rem 0.75rem;
+        border-radius: 1rem;
+        border: 1px solid var(--accent);
+        background: transparent;
+        color: var(--accent);
+        cursor: pointer;
+      }
+      button[role="switch"] {
+        min-width: 4rem;
+      }
+      button[role="switch"][aria-checked="true"] {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 2px;
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      li + li {
+        margin-top: 6px;
+      }
+      .site-name {
+        font-weight: 600;
+      }
+      .site-detail {
+        display: block;
+      }
+      .forget-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        padding: 10px 16px 14px;
+        border-top: 1px solid var(--hairline);
+        font-size: 12px;
+      }
+      footer a {
+        color: var(--muted);
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="brand">
+      <img src="icons/icon-32.png" alt="" width="20" height="20" />
+      <h1>Your Price</h1>
+    </header>
+    <main>
+      <section>
+        <div class="switch-row">
+          <span id="notices-label">Bring pricing notices to the price</span>
+          <button type="button" role="switch" aria-checked="true" aria-labelledby="notices-label" aria-describedby="notices-hint" id="notices-switch">On</button>
+        </div>
+        <p class="hint" id="notices-hint">On any site that says a price was set using your personal data.</p>
+      </section>
+      <section>
+        <div class="switch-row">
+          <span id="check-label">Check the signed-out price</span>
+          <button type="button" role="switch" aria-checked="false" aria-labelledby="check-label" aria-describedby="check-hint" id="check-switch">Off</button>
+        </div>
+        <p class="hint" id="check-hint">Amazon, Walmart and Target. Loads the page once more, without your cookies.</p>
+        <p id="last-check" role="status"></p>
+      </section>
+      <section>
+        <h2>Sites that priced you</h2>
+        <p id="sites-summary"></p>
+        <ul id="sites-list"></ul>
+        <div class="forget-row" id="forget-row" hidden>
+          <button type="button" id="forget">Forget this list</button>
+          <button type="button" id="forget-confirm" hidden>Yes, forget it</button>
+        </div>
+        <p id="said" role="status"></p>
+      </section>
+    </main>
+    <footer>
+      <a href="welcome.html" target="_blank" rel="noopener">How it works</a>
+      <a href="privacy.html" target="_blank" rel="noopener">Privacy</a>
+      <a href="https://nickharder.github.io/plot-armor-site/support.html#your-price" target="_blank" rel="noopener">Report a problem</a>
+    </footer>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Your Price</title>
+  <!-- The family's template: a 96 px tile in the deep accent with 16 px clear on every side, a white
+       glyph and one bright mark. Here a price tag with a person cut out of it, and its string hole
+       in rose: the price is about you. -->
+  <rect x="16" y="16" width="96" height="96" rx="22" fill="#a1122e"/>
+  <g transform="rotate(-24 64 64)">
+    <path d="M27 64 L45 42 H93 Q99 42 99 48 V80 Q99 86 93 86 H45 Z" fill="#ffffff" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="44" cy="64" r="5.5" fill="#f4a3ae"/>
+    <circle cx="75" cy="57" r="8" fill="#a1122e"/>
+    <path d="M60 82 Q60 68 75 68 Q90 68 90 82 Z" fill="#a1122e"/>
+  </g>
+</svg>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Example headphones</title>
+    <style>
+      /* A made-up product page for the store images, in the ids the extension reads, with no real
+         shop's look. The price is filled in by the tool that serves it. */
+      body { margin: 0; background: #ffffff; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1c1f23; }
+      .bar { border-bottom: 1px solid #e3e5e8; padding: 14px 32px; font-weight: 800; font-size: 20px; color: #3b4a8a; }
+      main { max-width: 980px; margin: 28px auto; padding: 0 24px; display: grid; grid-template-columns: 360px 1fr; gap: 40px; }
+      .photo { height: 340px; border-radius: 16px; background: radial-gradient(circle at 50% 45%, #3b3f4a 0 28%, transparent 29%), radial-gradient(circle at 50% 45%, #d9dce3 0 46%, #eef0f4 47%); }
+      #productTitle { display: block; font-size: 26px; font-weight: 700; line-height: 1.25; margin-bottom: 6px; }
+      .stars { color: #b26a00; margin-bottom: 16px; }
+      .a-price { display: inline-block; font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+      .a-offscreen { position: absolute; left: -9999px; }
+      .ship { color: #3d7a3f; margin-top: 4px; }
+      .buy { margin-top: 18px; padding: 12px 28px; border: 0; border-radius: 999px; background: #3b4a8a; color: #ffffff; font: inherit; font-weight: 700; }
+      ul { color: #5f6670; padding-left: 20px; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">Gearhouse</div>
+    <main>
+      <div class="photo" aria-hidden="true"></div>
+      <div>
+        <span id="productTitle">Quietline Wireless Headphones, Noise Cancelling, 40-Hour Battery</span>
+        <div class="stars">★★★★☆ 2,318 ratings</div>
+        <div id="corePriceDisplay_desktop_feature_div"><span class="a-price priceToPay"><span class="a-offscreen">$PRICE</span><span aria-hidden="true">$PRICE</span></span></div>
+        <div class="ship">Free delivery Tuesday</div>
+        <button class="buy" type="button">Add to cart</button>
+        <ul>
+          <li>Active noise cancelling with three levels</li>
+          <li>40 hours of battery, 10 minutes of charge for 5 hours</li>
+          <li>Folds flat into the included case</li>
+        </ul>
+      </div>
+    </main>
+  </body>
+</html>

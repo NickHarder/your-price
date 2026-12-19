@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ordermill checkout</title>
+    <style>
+      /* A made-up delivery site for the store images: no real site's name or look. */
+      body { margin: 0; background: #f4f5f7; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1c1f23; }
+      .bar { background: #ffffff; border-bottom: 1px solid #e3e5e8; padding: 14px 32px; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; color: #2f6b3a; }
+      main { max-width: 760px; margin: 28px auto; padding: 0 24px; }
+      .card { background: #ffffff; border-radius: 16px; padding: 24px 28px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.06); }
+      h1 { font-size: 22px; margin: 0 0 4px; }
+      .from { color: #5f6670; margin: 0 0 18px; }
+      .item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eef0f2; }
+      .fees { color: #5f6670; font-size: 14px; display: flex; justify-content: space-between; padding: 8px 0; }
+      .total-row { display: flex; align-items: baseline; gap: 12px; margin-top: 14px; }
+      .total-label { font-weight: 600; }
+      .total { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+      .place { margin-top: 18px; width: 100%; padding: 14px; border: 0; border-radius: 12px; background: #2f6b3a; color: #ffffff; font: inherit; font-weight: 700; }
+      .fine { margin-top: 26px; font-size: 9px; color: #a0a5ad; line-height: 1.4; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">Ordermill</div>
+    <main>
+      <div class="card">
+        <h1>Your order</h1>
+        <p class="from">From Noodle Corner · 25–35 min</p>
+        <div class="item"><span>Pad see ew</span><span>$16.50</span></div>
+        <div class="item"><span>Spring rolls (4)</span><span>$8.95</span></div>
+        <div class="item"><span>Thai iced tea</span><span>$5.25</span></div>
+        <div class="fees"><span>Delivery and service fees</span><span>$7.80</span></div>
+        <div class="fees"><span>Tax</span><span>$2.73</span></div>
+        <div class="total-row"><span class="total-label">Total</span><span class="total">$41.23</span></div>
+        <button class="place" type="button">Place order</button>
+        <p class="fine">
+          Fees vary by distance and demand. Promotions can't be combined. THIS PRICE WAS SET BY AN
+          ALGORITHM USING YOUR PERSONAL DATA. Terms apply.
+        </p>
+      </div>
+    </main>
+  </body>
+</html>
