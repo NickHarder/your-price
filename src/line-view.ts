@@ -1,0 +1,161 @@
+/**
+ * The words Your Price puts on a page and in its popup. Pure, so every sentence is tested.
+ *
+ * The words never say "you're paying more": a different signed-out price has ordinary causes too
+ * (a delivery address, a membership price, a sale that just ended), so they say what each page
+ * showed and link to why prices differ.
+ */
+import { type Comparison, dollarsOf } from "./comparison.ts";
+import type { Wording } from "./disclosure.ts";
+import type { Shop } from "./product-page.ts";
+import { type Placement, type SiteRecord, siteNameOf } from "./sites.ts";
+
+/** A line under a price. */
+export interface LineView {
+  /** "loud" stands out; "quiet" is a grey line. */
+  readonly tone: "loud" | "quiet";
+  readonly headline: string;
+  readonly detail: string | null;
+}
+
+/** What the notice said, in a sentence. */
+const HEADLINES: Readonly<Record<Wording, string>> = {
+  "new-york": "This price was set by an algorithm using your personal data.",
+  connecticut: "This price was increased using your personal data.",
+  similar: "The shop says this price was set using your personal data.",
+};
+
+/** Where the shop put its notice, in a sentence. */
+const PLACEMENT_DETAILS: Readonly<Record<Placement, string>> = {
+  "near-price": "The shop says so next to the price.",
+  "small-print": "The shop says so in small print.",
+  elsewhere: "The shop says so further down the page.",
+  hidden: "The shop's notice was out of sight until you hovered or opened it.",
+};
+
+/**
+ * The line for a pricing notice.
+ *
+ * @param wording - Which wording the shop used.
+ * @param placement - Where it put it.
+ * @returns The line.
+ */
+export function noticeLine(wording: Wording, placement: Placement): LineView {
+  return {
+    tone: placement === "near-price" ? "quiet" : "loud",
+    headline: HEADLINES[wording],
+    detail: PLACEMENT_DETAILS[placement],
+  };
+}
+
+/**
+ * The banner's words, when the notice has no price near it.
+ *
+ * @param wording - Which wording the shop used.
+ * @returns The banner's sentence.
+ */
+export function bannerText(wording: Wording): string {
+  return wording === "connecticut"
+    ? "This page says a price here was increased using your personal data."
+    : "This page says a price here was set using your personal data.";
+}
+
+/**
+ * The line for a signed-out check, or null when there is nothing to say.
+ *
+ * @param comparison - What the check concluded.
+ * @returns The line, or null.
+ */
+export function checkLine(comparison: Comparison): LineView | null {
+  if (comparison.kind === "same") {
+    return { tone: "quiet", headline: "Same price signed out.", detail: null };
+  }
+  if (comparison.kind !== "different") {
+    return null;
+  }
+  return {
+    tone: "loud",
+    headline: `Signed out, this shows ${dollarsOf(comparison.signedOutCents)}. You see ${dollarsOf(comparison.yourCents)}.`,
+    detail: null,
+  };
+}
+
+/** How a shop is named in a sentence. */
+export const SHOP_NAMES: Readonly<Record<Shop, string>> = {
+  amazon: "Amazon",
+  walmart: "Walmart",
+  target: "Target",
+};
+
+/** How the last signed-out check went, as the popup keeps it. */
+export type CheckOutcome = "same" | "close" | "different" | "unreadable" | "failed";
+
+/**
+ * The popup's sentence on the last signed-out check.
+ *
+ * @param shop - The shop it checked.
+ * @param outcome - How it went.
+ * @returns The sentence.
+ */
+export function lastCheckText(shop: Shop, outcome: CheckOutcome): string {
+  const shopName = SHOP_NAMES[shop];
+  switch (outcome) {
+    case "same":
+      return `Last check, ${shopName}: same price signed out.`;
+    case "close":
+      return `Last check, ${shopName}: within a dollar or 2%, so nothing shown.`;
+    case "different":
+      return `Last check, ${shopName}: a different price signed out.`;
+    case "unreadable":
+      return `Last check, ${shopName}: the signed-out page wasn't a product page, so nothing shown.`;
+    case "failed":
+      return `Last check, ${shopName}: couldn't load the signed-out page.`;
+  }
+}
+
+/** Where a notice was, as the popup's list says it. */
+const PLACEMENT_SHORT: Readonly<Record<Placement, string>> = {
+  "near-price": "next to the price",
+  "small-print": "in small print",
+  elsewhere: "away from the price",
+  hidden: "out of sight",
+};
+
+/** One site in the popup's list. */
+export interface SiteLine {
+  readonly name: string;
+  readonly detail: string;
+}
+
+/**
+ * One site, as the popup lists it: "uber.com" and "Dec 19 · in small print".
+ *
+ * @param site - The site.
+ * @returns Its line.
+ */
+export function siteLine(site: SiteRecord): SiteLine {
+  const date = new Date(site.lastSeen).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+  const times = site.timesSeen === 1 ? "" : ` · ${site.timesSeen} times`;
+  return {
+    name: siteNameOf(site.host),
+    detail: `${date} · ${PLACEMENT_SHORT[site.placement]}${times}`,
+  };
+}
+
+/**
+ * The popup's sentence above the list.
+ *
+ * @param siteCount - How many sites showed the notice.
+ * @returns The sentence.
+ */
+export function sitesSummary(siteCount: number): string {
+  if (siteCount === 0) {
+    return "No site has shown the notice yet. Shops show it to New York shoppers.";
+  }
+  return siteCount === 1
+    ? "1 site said it priced you with your data."
+    : `${siteCount} sites said they priced you with your data.`;
+}
