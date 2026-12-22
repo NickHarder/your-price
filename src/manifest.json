@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Your Price",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Moves the \"set using your personal data\" notice to the price and checks it signed out. Nothing about you leaves your browser.",
   "minimum_chrome_version": "121",
   "icons": {

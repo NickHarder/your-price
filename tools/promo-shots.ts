@@ -60,6 +60,11 @@ export interface Shots {
   /** The total and what follows it, without and with Your Price: the same crop. */
   readonly totalBefore: Buffer;
   readonly totalAfter: Buffer;
+  /** From the total to the card's end, before and after "Show the shop's notice" is pressed. */
+  readonly toPrint: Buffer;
+  readonly toPrintShown: Buffer;
+  /** Where that button is in them. */
+  readonly showButton: Box;
   /** The product's name and price with the signed-out line. */
   readonly productWithCheck: Buffer;
   /** The popup's list of sites. */
@@ -80,6 +85,12 @@ export async function takeShots(): Promise<Shots> {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
   manifest.host_permissions = manifest.optional_host_permissions;
   writeFileSync(manifestPath, JSON.stringify(manifest));
+  // Opened in this copy only, so the tool can tell when a line is drawn.
+  const scriptPath = join(extensionFolder, "content-script.js");
+  writeFileSync(
+    scriptPath,
+    readFileSync(scriptPath, "utf8").replace('mode: "closed"', 'mode: "open"'),
+  );
   const shopHtml = readFileSync(join(REPOSITORY_ROOT, "store/demo-shop.html"), "utf8");
   const productHtml = readFileSync(join(REPOSITORY_ROOT, "store/demo-product.html"), "utf8");
   const context = await chromium.launchPersistentContext(
@@ -167,6 +178,20 @@ export async function takeShots(): Promise<Shots> {
       return { x: card.x, y, width: card.width, height: line.bottom + margin - y };
     }, CROP_MARGIN);
     const totalAfter = await totalPage.screenshot({ clip: crop });
+    // The same crop carried on down to the card's end, then the real button pressed.
+    const cardBottom = await totalPage.evaluate(
+      () => document.querySelector(".card")?.getBoundingClientRect().bottom ?? 0,
+    );
+    const toPrintCrop = { ...crop, height: cardBottom - crop.y };
+    const button = totalPage.locator("your-price-line button").first();
+    const buttonBox = await button.boundingBox();
+    if (!buttonBox) throw new Error("the demo checkout's line has no button");
+    const showButton = { ...buttonBox, x: buttonBox.x - crop.x, y: buttonBox.y - crop.y };
+    const toPrint = await totalPage.screenshot({ clip: toPrintCrop });
+    await button.click();
+    await totalPage.mouse.move(0, 0);
+    await totalPage.waitForTimeout(300);
+    const toPrintShown = await totalPage.screenshot({ clip: toPrintCrop });
     await worker.evaluate(() => chrome.storage.local.set({ yourPriceNoticesOn: false }));
     await totalPage.locator("your-price-line").waitFor({ state: "detached" });
     const totalBefore = await totalPage.screenshot({ clip: crop });
@@ -215,6 +240,9 @@ export async function takeShots(): Promise<Shots> {
       orderNotice: orderBoxes.notice,
       totalBefore,
       totalAfter,
+      toPrint,
+      toPrintShown,
+      showButton,
       productWithCheck,
       popupSites,
     };

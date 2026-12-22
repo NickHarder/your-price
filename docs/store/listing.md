@@ -21,7 +21,7 @@ Some prices are set for you, from what a shop knows about you. Your Price shows 
 - Keeps a list of the sites that said they set a price for you, in your browser.
 - If you turn it on: on Amazon and Walmart, loads the product again without your cookies and shows the signed-out price when it differs by at least a dollar and 2%. It compares prices in US dollars.
 
-A different signed-out price has ordinary causes too, like your delivery address or a member price, so Your Price shows what each page said and leaves the judgment to you. It has no account, no analytics and no server. The signed-out check is the only request it makes, and it carries no cookies and nothing from your page. Nothing about you leaves your browser.
+A different signed-out price has ordinary causes too, like your delivery address or a member price. The line says so, and when Amazon shows another seller's price signed out, nothing is compared. So Your Price shows what each page said and leaves the judgment to you. It has no account, no analytics and no server. The signed-out check is the only request it makes, and it carries no cookies and nothing from your page. Nothing about you leaves your browser.
 
 ## Category
 
@@ -57,8 +57,8 @@ No. Every script and list is in the package.
 Chrome asks for data an extension handles in the browser too, even when none of it is sent. Tick:
 
 - **Website content**: it reads the page's text and tooltips to find the notice and the prices near
-  it, and on Amazon and Walmart product pages, with the signed-out check on, the product's id, title
-  and price. The page's text is never stored. The price from a signed-out check is kept in memory
+  it, and on Amazon and Walmart product pages, with the signed-out check on, the product's id, title,
+  seller and price. The page's text is never stored. The price from a signed-out check is kept in memory
   for 30 minutes.
 - **Web history**: it keeps, in local storage in this browser, each site that showed the notice, the
   notice's wording and place, and when and how often it was seen, and the sites the person turned it

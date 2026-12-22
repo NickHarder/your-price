@@ -34,7 +34,7 @@ const EXACT_WORDINGS: readonly { readonly wording: Wording; readonly words: stri
  * person's own data, within one sentence.
  */
 const SIMILAR_WORDING =
-  /\b(?:this|these|the|your|our) (?:prices?|fares?|rates?)\b[^.!?]{0,40}?\b(?:was|is|were|are|has been|have been)\s+(?:set|increased|raised|personali[sz]ed|determined|calculated|adjusted)\b[^.!?]{0,50}?\b(?:using|based on|with|from)\s+(?:your\s+)?personal\s+(?:data|information)\b/;
+  /\b(?:this|these|the|your|our) (?:prices?|fares?|rates?)\b[^.!?¶]{0,40}?\b(?:was|is|were|are|has been|have been)\s+(?:set|increased|raised|personali[sz]ed|determined|calculated|adjusted)\b[^.!?¶]{0,50}?\b(?:using|based on|with|from)\s+(?:your\s+)?personal\s+(?:data|information)\b/;
 
 /**
  * Words that keep a sentence from being a notice: "we never set your price using your personal
@@ -50,10 +50,33 @@ const NOT_A_NOTICE =
 const SHOP_DISCLOSES =
   /\brequires (?:that )?(?:us|we)\b|\bwe (?:must|make|are required to|have to|are making)\b[^.!?]{0,40}\b(?:disclos\w+|notice|statement|tell you)/;
 
-/** The shop speaking for itself, in a long statement that ends in the notice. */
+/** The shop speaking for itself, in a statement that ends in the notice. */
 const SHOP_SPEAKS = /\b(?:we|us|our)\b/;
 
-/** A notice alone is a short line; in a longer block it must stand as a sentence of its own. */
+/**
+ * Words of someone telling what a shop or a law says: "the label reads:", "businesses must
+ * display", "shoppers now see". After them the notice is reported, not given.
+ */
+const REPORTS =
+  /\b(?:reads?|says?|said|sees?|saw|seen|look|spotted|noticed|found|display(?:s|ed)?|show(?:s|n|ed)?|states?|stated|label(?:s|led|ed)?|words?|wording|language|phrase|messages?|disclos(?:e|es|ed)|means?|called)\b/;
+
+/** What can stand between the start of a sentence and a notice: marks, and a price. */
+const NOTICE_START = /^[\s*•|–\d.,$€£-]*$/;
+
+/** A short lead to a notice: "Note:", "New York residents:", "Total $43". */
+const NOTICE_LEAD = /^[^.!?¶]{1,60}(?::|\$\s?[\d,]+)\s*$/;
+
+/** What can follow a notice: the end, a mark, or a link that tells more or closes it. */
+const NOTICE_TAIL =
+  /^\s*(?:$|[.!*¶ⓘ×(|•–-]|(?:learn|read|see|find|more|details?|info|why|about|privacy|terms|close|dismiss|ok|okay|got it)\b|,? ?(?:as )?(?:required|pursuant)\b)/;
+
+/**
+ * Stands between two blocks' words in a text, where a person sees a new line or a button: a
+ * sentence ends there whether or not it has a full stop.
+ */
+export const BLOCK_MARK = "¶";
+
+/** A notice in words of the shop's own is a short line; in a longer block only the law's words count. */
 export const LONGEST_NOTICE_BLOCK_CHARACTERS = 300;
 
 /** A block longer than this is a whole page's text, not small print, and isn't read. */
@@ -135,11 +158,14 @@ function characterBeside(folded: string, position: number, step: 1 | -1): string
   return "";
 }
 
-/** Whether the words between start and end are given as a notice, rather than talked about. */
-function isGiven(folded: string, start: number, end: number): boolean {
+/**
+ * Whether the words between start and end are given as a notice, rather than talked about. The
+ * law's own words can end a statement of the shop's; words close to them must start a sentence.
+ */
+function isGiven(folded: string, start: number, end: number, isLawsWords: boolean): boolean {
   const before = folded.slice(0, start);
   const after = folded.slice(end).trimStart().charAt(0);
-  if (after === "?") {
+  if (after === "?" || !NOTICE_TAIL.test(folded.slice(end))) {
     return false;
   }
   if (SHOP_DISCLOSES.test(before)) {
@@ -148,24 +174,38 @@ function isGiven(folded: string, start: number, end: number): boolean {
   const quoted =
     QUOTE_MARKS.has(characterBeside(folded, start - 1, -1)) ||
     QUOTE_MARKS.has(characterBeside(folded, end, 1));
-  const sentenceStart = Math.max(...[".", "!", "?"].map((mark) => before.lastIndexOf(mark))) + 1;
+  const sentenceStart =
+    Math.max(...[".", "!", "?", BLOCK_MARK].map((mark) => before.lastIndexOf(mark))) + 1;
   if (quoted || NOT_A_NOTICE.test(folded.slice(sentenceStart, end))) {
     return false;
   }
-  const endsSentence = ["", ".", "!", "*"].includes(after);
-  const startsSentence = /^\s*[*•|–-]?\s*$/.test(before.slice(sentenceStart));
-  const standsAlone = endsSentence && (startsSentence || SHOP_SPEAKS.test(before));
-  return folded.length <= LONGEST_NOTICE_BLOCK_CHARACTERS || standsAlone;
+  const lead = before.slice(sentenceStart);
+  if (NOTICE_START.test(lead)) {
+    return true;
+  }
+  return (
+    !REPORTS.test(lead) && (NOTICE_LEAD.test(lead) || (isLawsWords && SHOP_SPEAKS.test(before)))
+  );
 }
 
 /**
  * Find a pricing notice in one block of a page: a line that gives the notice, not a paragraph that
  * talks about it.
  *
- * @param blockText - The words of one block: a paragraph, a list item, a banner, a tooltip.
+ * @param blockText - The words of one block: a paragraph, a list item, a banner, a tooltip; with
+ *   `BLOCK_MARK` between the blocks inside it.
  * @returns The notice, or null when the block gives none.
  */
 export function findDisclosure(blockText: string): DisclosureMatch | null {
+  // A notice can itself be split over blocks, so its words are read without the marks too.
+  return (
+    disclosureIn(blockText) ??
+    (blockText.includes(BLOCK_MARK) ? disclosureIn(blockText.replaceAll(BLOCK_MARK, " ")) : null)
+  );
+}
+
+/** Find a pricing notice in a text, its block marks read as the ends of sentences. */
+function disclosureIn(blockText: string): DisclosureMatch | null {
   if (blockText.length > LONGEST_BLOCK_READ_CHARACTERS * 4 || !mightHoldDisclosure(blockText)) {
     return null;
   }
@@ -180,7 +220,7 @@ export function findDisclosure(blockText: string): DisclosureMatch | null {
       start = folded.indexOf(words, start + 1)
     ) {
       const end = start + words.length;
-      if (isGiven(folded, start, end)) {
+      if (isGiven(folded, start, end, true)) {
         return { wording, start, end };
       }
     }
@@ -194,7 +234,7 @@ export function findDisclosure(blockText: string): DisclosureMatch | null {
     return null;
   }
   const end = similar.index + similar[0].length;
-  return isGiven(folded, similar.index, end)
+  return isGiven(folded, similar.index, end, false)
     ? { wording: "similar", start: similar.index, end }
     : null;
 }

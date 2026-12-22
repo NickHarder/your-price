@@ -37,10 +37,13 @@ async function keepSession(key: string, value: unknown): Promise<void> {
   await chrome.storage.session.set({ [key]: value }).catch(() => undefined);
 }
 
-/** The price on a signed-out copy of this product page, or why there is none. */
+/** The price and seller on a signed-out copy of this product page, or why there is no price. */
 async function signedOutCents(
   address: string,
-): Promise<{ readonly cents: number } | { readonly outcome: CheckOutcome | null }> {
+): Promise<
+  | { readonly cents: number; readonly seller: string | null }
+  | { readonly outcome: CheckOutcome | null }
+> {
   const request: SignedOutRequest = { type: "signed-out-page", address };
   let reply: SignedOutReply;
   try {
@@ -63,7 +66,7 @@ async function signedOutCents(
   // Only the price a visitor is shown is compared with the price you are shown: the page's
   // structured data can be a list price.
   return reading?.priceFrom === "page" && reading.priceCents !== null
-    ? { cents: reading.priceCents }
+    ? { cents: reading.priceCents, seller: reading.seller }
     : { outcome: "unreadable" };
 }
 
@@ -136,6 +139,11 @@ export async function checkSignedOut(): Promise<CheckResult | null> {
     }
     comparison = comparePrices(yourCents, [first.cents]);
     if (comparison.kind === "confirm") {
+      // Amazon moves a product between sellers all day: two sellers' prices say nothing of you.
+      if (reading.seller !== null && first.seller !== null && reading.seller !== first.seller) {
+        await rememberCheck(reading.shop, "sellers");
+        return null;
+      }
       await new Promise((resolve) => setTimeout(resolve, CONFIRM_DELAY_MILLISECONDS));
       const second = await signedOutCents(reading.address);
       comparison = comparePrices(yourCents, [first.cents, "cents" in second ? second.cents : null]);

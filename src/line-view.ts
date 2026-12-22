@@ -81,7 +81,7 @@ export function checkLine(comparison: Comparison): LineView | null {
   return {
     tone: "loud",
     headline: `Signed out, this shows ${dollarsOf(comparison.signedOutCents)}. You see ${dollarsOf(comparison.yourCents)}.`,
-    detail: null,
+    detail: "A delivery address or member price can do this.",
   };
 }
 
@@ -99,6 +99,7 @@ export type CheckOutcome =
   | "unreadable"
   | "failed"
   | "seller"
+  | "sellers"
   | "currency";
 
 /**
@@ -121,6 +122,8 @@ export function lastCheckText(shop: Shop, outcome: CheckOutcome): string {
       return `Last check, ${shopName}: the signed-out page wasn’t a product page, so nothing shown.`;
     case "seller":
       return `Last check, ${shopName}: this link picks one seller, so nothing compared.`;
+    case "sellers":
+      return `Last check, ${shopName}: another seller’s price shows signed out, so nothing compared.`;
     case "currency":
       return `Last check, ${shopName}: your price isn’t in US dollars, so nothing compared.`;
     case "failed":
@@ -205,7 +208,10 @@ export function pageView(status: PageStatus | null): PageView {
     return { text: "Off on this site.", site };
   }
   return {
-    text: status.notice === null ? "No pricing notice on this page." : PAGE_NOTICE[status.notice],
+    text:
+      status.notice === null
+        ? "No pricing notice on this page. Not every shop has to give one."
+        : PAGE_NOTICE[status.notice],
     site,
   };
 }

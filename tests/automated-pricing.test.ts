@@ -28,6 +28,7 @@ describe("the European Union's notice", () => {
     "The price may be personalised on the basis of automated decision-making.",
     "Shops must say that the price was personalised on the basis of automated decision-making.",
     "Where applicable, the price was personalised on the basis of automated decision-making.",
+    "The price was personalised on the basis of automated decision-making, the regulator found.",
     "Was the price personalised on the basis of automated decision-making?",
     "This price was personalised on the basis of automated decision-making?",
     "Wir informieren Sie, wenn der Preis auf der Grundlage einer automatisierten Entscheidungsfindung personalisiert wurde.",

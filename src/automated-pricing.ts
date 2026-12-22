@@ -20,7 +20,7 @@ interface LanguageNotice {
 const LEAD = String.raw`^[\s\d,$€£*•|–-]*(?:\p{L}+(?: \p{L}+)?\s?:\s*)?`;
 
 /** The rest of one sentence, up to some length. */
-const WITHIN = "[^.!?]{0,80}?";
+const WITHIN = "[^.!?¶]{0,80}?";
 
 /** Build one language's sentence from its price words and the two orders of the rest. */
 function sentenceOf(price: string, personalized: string, automated: string): RegExp {
@@ -97,15 +97,18 @@ const NOTICES: readonly LanguageNotice[] = [
   },
 ];
 
+/** What is left of a notice's sentence: a few words, not a clause on who said it. */
+const SENTENCE_REST = /^[^,;:]{0,40}$/;
+
 /** One sentence of a folded text and where it starts. */
 interface Sentence {
   readonly words: string;
   readonly start: number;
 }
 
-/** Cut a folded text into sentences, each with its closing mark. */
+/** Cut a folded text into sentences, each with its closing mark; a block's end closes one too. */
 function sentencesOf(folded: string): Sentence[] {
-  return [...folded.matchAll(/[^.!?]+[.!?]*/g)].map((match) => ({
+  return [...folded.matchAll(/[^.!?¶]+[.!?]*/g)].map((match) => ({
     words: match[0],
     start: match.index,
   }));
@@ -127,7 +130,12 @@ export function findAutomatedPricing(
     const isNotice =
       !words.trimEnd().endsWith("?") &&
       !/["«»]/.test(words) &&
-      NOTICES.some(({ sentence, hedge }) => sentence.test(words) && !hedge.test(words));
+      NOTICES.some(({ sentence, hedge }) => {
+        const said = sentence.exec(words);
+        return (
+          said !== null && !hedge.test(words) && SENTENCE_REST.test(words.slice(said[0].length))
+        );
+      });
     if (isNotice) {
       return { start, end: start + words.length };
     }
