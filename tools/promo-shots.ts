@@ -49,22 +49,37 @@ export interface Box {
   readonly height: number;
 }
 
+/** The foot of the made-up order in two pictures that meet: its total, and what is under it. */
+export interface OrderFoot {
+  readonly total: Buffer;
+  readonly rest: Buffer;
+  /** Where the small print is in `rest`. */
+  readonly smallPrint: Box;
+}
+
+/** Your Price's line in a picture as wide as the order's. */
+export interface LinePicture {
+  readonly picture: Buffer;
+  /** Where the bold sentence starts, below the line's name. */
+  readonly sentenceTop: number;
+  /** Where "using your personal data" is, line by line. */
+  readonly yourData: readonly Box[];
+}
+
+/** The room kept under the bold sentence in the line's picture, in CSS pixels. */
+const SENTENCE_MARGIN = 4;
+
 /** Every picture the store images and videos use, from the extension in Chromium. */
 export interface Shots {
-  /** The whole order on a phone-wide window, without Your Price. */
-  readonly order: Buffer;
-  /** Where its total is, its small print, and the notice's own lines in it. */
-  readonly orderTotal: Box;
-  readonly orderSmallPrint: Box;
-  readonly orderNotice: readonly Box[];
+  /** The foot of the order, from its total down, for the videos: as the shop shows it. */
+  readonly orderFoot: OrderFoot;
+  /** The same without the order button, for the 15-second cuts: fewer words to read. */
+  readonly orderFootShort: OrderFoot;
+  /** Your Price's line on that order, down to its bold sentence. */
+  readonly line: LinePicture;
   /** The total and what follows it, without and with Your Price: the same crop. */
   readonly totalBefore: Buffer;
   readonly totalAfter: Buffer;
-  /** From the total to the card's end, before and after "Show the shop's notice" is pressed. */
-  readonly toPrint: Buffer;
-  readonly toPrintShown: Buffer;
-  /** Where that button is in them. */
-  readonly showButton: Box;
   /** The product's name and price with the signed-out line. */
   readonly productWithCheck: Buffer;
   /** The popup's list of sites. */
@@ -75,6 +90,65 @@ export interface Shots {
 async function lineShown(page: Page): Promise<void> {
   await page.locator("your-price-line .line").first().waitFor({ timeout: 20_000 });
   await page.waitForTimeout(200);
+}
+
+/** Take the order's foot from its page, without Your Price's line. */
+async function orderFootOf(page: Page): Promise<OrderFoot> {
+  const boxes = await page.evaluate(() => {
+    const boxOf = (selector: string) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    };
+    return { card: boxOf(".card"), total: boxOf(".total-row"), smallPrint: boxOf(".fine") };
+  });
+  const { card, total, smallPrint } = boxes;
+  const top = total.y - CROP_MARGIN;
+  const seam = total.y + total.height;
+  const across = { x: card.x, width: card.width };
+  return {
+    total: await page.screenshot({ clip: { ...across, y: top, height: seam - top } }),
+    rest: await page.screenshot({
+      clip: { ...across, y: seam, height: card.y + card.height - seam },
+    }),
+    smallPrint: { ...smallPrint, x: smallPrint.x - card.x, y: smallPrint.y - seam },
+  };
+}
+
+/** Take the line from the order's page, with where its sentence and its last words are. */
+async function linePictureOf(page: Page): Promise<LinePicture> {
+  const boxes = await page.evaluate(() => {
+    const card = document.querySelector(".card")?.getBoundingClientRect();
+    const seam = document.querySelector(".total-row")?.getBoundingClientRect().bottom;
+    const shadow = document.querySelector("your-price-line")?.shadowRoot;
+    const headline = shadow?.querySelector(".headline");
+    const words = headline?.firstChild;
+    const start = words?.textContent?.indexOf("using your personal data") ?? -1;
+    if (!card || seam === undefined || !headline || !words || start < 0) {
+      throw new Error("the demo checkout's line has no sentence");
+    }
+    const yourData = document.createRange();
+    yourData.setStart(words, start);
+    yourData.setEnd(words, start + "using your personal data".length);
+    const { top, bottom } = headline.getBoundingClientRect();
+    return {
+      card: { x: card.x, width: card.width },
+      seam,
+      top,
+      bottom,
+      yourData: [...yourData.getClientRects()].map((rect) => ({
+        x: rect.x - card.x,
+        y: rect.y - seam,
+        width: rect.width,
+        height: rect.height,
+      })),
+    };
+  });
+  const height = boxes.bottom + SENTENCE_MARGIN - boxes.seam;
+  return {
+    picture: await page.screenshot({ clip: { ...boxes.card, y: boxes.seam, height } }),
+    sentenceTop: boxes.top - boxes.seam,
+    yourData: boxes.yourData,
+  };
 }
 
 /** Take the pictures from a copy of `dist/` with the shops granted. */
@@ -133,36 +207,6 @@ export async function takeShots(): Promise<Shots> {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     for (const page of context.pages()) if (page.url().includes("welcome")) await page.close();
 
-    // Without Your Price's line first: the notices switched off.
-    await worker.evaluate(() => chrome.storage.local.set({ yourPriceNoticesOn: false }));
-    const page = await context.newPage();
-    await page.setViewportSize({ width: 340, height: 800 });
-    await page.goto(SHOP_ADDRESS);
-    const order = await page.locator(".card").screenshot();
-    const orderBoxes = await page.evaluate(() => {
-      const card = document.querySelector(".card")?.getBoundingClientRect() ?? new DOMRect();
-      const inCard = (rect: DOMRect) => ({
-        x: rect.x - card.x,
-        y: rect.y - card.y,
-        width: rect.width,
-        height: rect.height,
-      });
-      const boxOf = (selector: string) =>
-        inCard(document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect());
-      const words = document.querySelector(".fine")?.firstChild;
-      const text = words?.textContent ?? "";
-      const notice = document.createRange();
-      if (words) {
-        notice.setStart(words, text.indexOf("THIS PRICE"));
-        notice.setEnd(words, text.indexOf("DATA.") + "DATA.".length);
-      }
-      return {
-        total: boxOf(".total-row"),
-        smallPrint: boxOf(".fine"),
-        notice: [...notice.getClientRects()].map(inCard),
-      };
-    });
-
     const totalPage = await context.newPage();
     await totalPage.setViewportSize({ width: 380, height: 800 });
     await worker.evaluate(() =>
@@ -178,23 +222,17 @@ export async function takeShots(): Promise<Shots> {
       return { x: card.x, y, width: card.width, height: line.bottom + margin - y };
     }, CROP_MARGIN);
     const totalAfter = await totalPage.screenshot({ clip: crop });
-    // The same crop carried on down to the card's end, then the real button pressed.
-    const cardBottom = await totalPage.evaluate(
-      () => document.querySelector(".card")?.getBoundingClientRect().bottom ?? 0,
-    );
-    const toPrintCrop = { ...crop, height: cardBottom - crop.y };
-    const button = totalPage.locator("your-price-line button").first();
-    const buttonBox = await button.boundingBox();
-    if (!buttonBox) throw new Error("the demo checkout's line has no button");
-    const showButton = { ...buttonBox, x: buttonBox.x - crop.x, y: buttonBox.y - crop.y };
-    const toPrint = await totalPage.screenshot({ clip: toPrintCrop });
-    await button.click();
-    await totalPage.mouse.move(0, 0);
-    await totalPage.waitForTimeout(300);
-    const toPrintShown = await totalPage.screenshot({ clip: toPrintCrop });
+    const line = await linePictureOf(totalPage);
     await worker.evaluate(() => chrome.storage.local.set({ yourPriceNoticesOn: false }));
     await totalPage.locator("your-price-line").waitFor({ state: "detached" });
     const totalBefore = await totalPage.screenshot({ clip: crop });
+    // The videos draw the card's edge themselves.
+    await totalPage.addStyleTag({
+      content: "body { background: #fff; } .card { border-radius: 0; box-shadow: none; }",
+    });
+    const orderFoot = await orderFootOf(totalPage);
+    await totalPage.addStyleTag({ content: ".place { display: none; }" });
+    const orderFootShort = await orderFootOf(totalPage);
     await worker.evaluate(() => chrome.storage.local.set({ yourPriceNoticesOn: true }));
 
     const product = await context.newPage();
@@ -234,15 +272,11 @@ export async function takeShots(): Promise<Shots> {
       .locator("section", { has: popupPage.locator("#sites-list") })
       .screenshot();
     return {
-      order,
-      orderTotal: orderBoxes.total,
-      orderSmallPrint: orderBoxes.smallPrint,
-      orderNotice: orderBoxes.notice,
+      orderFoot,
+      orderFootShort,
+      line,
       totalBefore,
       totalAfter,
-      toPrint,
-      toPrintShown,
-      showButton,
       productWithCheck,
       popupSites,
     };

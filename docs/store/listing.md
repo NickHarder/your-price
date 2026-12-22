@@ -90,8 +90,8 @@ by `node tools/make-store-images.ts` and `node tools/make-promo-videos.ts` after
 | `store/images/screenshot-5-privacy.png` | "Nothing about you leaves your browser." The icon and four privacy facts. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in crimson. |
 | `store/images/marquee-tile-1400x560.png` | Marquee tile, in crimson: icon, name, "An extension by Nick Harder" and the total with the line. |
-| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in C major, for the listing's YouTube video: the total, the camera down into its small print, the family's blade cutting the old order in two and the line under the price ("See when a price is about you."), the signed-out check, where it works, and the end card. |
-| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the small print, the cut, the end card. |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in C major, for the listing's YouTube video: an order's total ("Your total is $41.23."), a ring round its small print ("Is that the price for everyone?"), the family's blade cutting the small print away ("Your Price reads the small print."), Your Price's line in its place ("This price was set using your data."), and the end card. |
+| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the same order, with "Is this price personal?", "Your Price tells you." and the line, then the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 
 The captions are drafts for the owner's review.
