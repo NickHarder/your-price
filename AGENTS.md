@@ -9,7 +9,10 @@ Read `README.md` first. Before a commit: `npm run typecheck && npm run lint && n
 - `src/disclosure.ts`, `src/comparison.ts`, `src/line-view.ts` and `src/sites.ts` are pure: no
   `chrome`, no DOM, no network.
 - The page is hostile: build DOM with `createElement` and `textContent`, never HTML strings; draw
-  only in Your Price's own shadow roots; light colours only on the page, since shops stay white.
+  only in Your Price's own shadow roots (`src/own-lines.ts`), and act only on trusted clicks;
+  light colours only on the page, since shops stay white.
+- Every page that has nothing to say pays for the script too: a scan walks the text once and
+  measures only the few candidates, and redraws are capped, so a page can't start a tug of war.
 - The only network request is the signed-out load in `src/background.ts`: no cookies, the asking
   tab's own product address only (`src/signed-out-address.ts`), and only while Chrome has granted
   the optional shop permission. No analytics, no server, no remote code.

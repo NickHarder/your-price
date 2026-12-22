@@ -129,7 +129,7 @@ function drawNotice(found: FoundNotice): HTMLElement | null {
   if (found.price === null) {
     return found.placement === "hidden" || bannerClosed
       ? null
-      : drawBanner(bannerText(found.match.wording), showIt, () => {
+      : drawBanner(bannerText(found.match.wording), found.element, showIt, () => {
           bannerClosed = true;
         });
   }
@@ -278,7 +278,8 @@ function watchPage(): void {
       readChanges,
       Math.max(0, Math.min(MUTATION_QUIET_MILLISECONDS, longestLeft)),
     );
-  }).observe(document.body, {
+    // The whole document, since some shops swap the body itself when they change page.
+  }).observe(document.documentElement, {
     childList: true,
     subtree: true,
     characterData: true,

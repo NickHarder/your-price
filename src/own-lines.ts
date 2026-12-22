@@ -184,11 +184,18 @@ export function drawLine(
  * Draw the banner, for a notice with no price near it. Escape or × closes it.
  *
  * @param text - Its sentence.
+ * @param notice - The shop's notice. In a modal dialog the banner goes in the dialog too, since
+ *   nothing outside one can be pressed.
  * @param showNotice - Takes the person to the shop's notice.
  * @param onClose - Told when the person closes it.
  * @returns The banner's element.
  */
-export function drawBanner(text: string, showNotice: () => void, onClose: () => void): HTMLElement {
+export function drawBanner(
+  text: string,
+  notice: Element,
+  showNotice: () => void,
+  onClose: () => void,
+): HTMLElement {
   removeOwn("banner");
   const { host, shadow } = shadowHostOf(BANNER_TAG, "banner");
   const banner = elementOf("div", "banner", "");
@@ -218,7 +225,7 @@ export function drawBanner(text: string, showNotice: () => void, onClose: () => 
   );
   shadow.append(banner);
   document.addEventListener("keydown", closeOnEscape, true);
-  document.documentElement.append(host);
+  (notice.closest("dialog:modal") ?? document.documentElement).append(host);
   // Written once the banner is on the page, so a screen reader hears it.
   sentence.textContent = text;
   return host;

@@ -43,7 +43,7 @@ const BUSY_PAGE = `<!doctype html><html lang="en"><head><title>Cart</title>
 const DIALOG_ADDRESS = "https://dialog.example-shop.test/menu";
 const DIALOG_PAGE = `<!doctype html><html lang="en"><head><title>Menu</title></head><body>
   <main><h1>Menu</h1>
-  <button onclick="document.querySelector('dialog').show()">Pricing</button></main>
+  <button onclick="document.querySelector('dialog').showModal()">Pricing</button></main>
   <dialog><p>This price was set by an algorithm using your personal data.</p></dialog></body></html>`;
 
 /** Two products on Walmart's address, in its markup, on a page that moves between them. */
@@ -157,9 +157,23 @@ describe("Your Price on pages that misbehave", () => {
     await banner.waitFor({ timeout: 5000 });
     // Closed, it stays closed, though the page draws its notice again.
     await page.locator("your-price-banner button", { hasText: "×" }).click();
-    await page.evaluate("document.querySelector('dialog').innerHTML += ' '");
+    await page.evaluate("document.querySelector('dialog p').outerHTML += ' '");
     await page.waitForTimeout(1500);
     expect(await banner.count()).toBe(0);
+    await page.close();
+  });
+
+  it("reads the next page of a shop that swaps the whole body", async () => {
+    const page = await open("https://busy.example-shop.test/cart");
+    await page.evaluate(() => {
+      const body = document.createElement("body");
+      body.innerHTML =
+        '<div><b>$7.00</b><p id="next">This price was set by an algorithm using your personal data.</p></div>';
+      setTimeout(() => document.body.replaceWith(body), 3000);
+    });
+    await page.locator("#next").waitFor({ timeout: 6000 });
+    await page.locator(LINE).waitFor({ timeout: 6000 });
+    expect(await page.locator(LINE).count()).toBe(1);
     await page.close();
   });
 

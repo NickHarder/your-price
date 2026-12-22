@@ -1,9 +1,9 @@
 /**
  * Draw the Chrome Web Store images into `store/images/` from the real, built extension, in the
  * family's shared frames (`tools/store-frames.ts`, the same file in every extension of the family)
- * and in the brand guide's order: (1) the effect, the line under a checkout's total; (2) the order
- * card without and with Your Price; (3) the popup; (4) control, the signed-out check on a product
- * page; (5) privacy, over the welcome page. Then the 440x280 small promo tile and the 1400x560
+ * and in the brand guide's order: (1) the effect, the line under a checkout's total; (2) the total
+ * without and with Your Price; (3) the popup's list of sites; (4) control, the signed-out check on
+ * a product page; (5) privacy, in four facts. Then the 440x280 small promo tile and the 1400x560
  * marquee tile. The pages are `store/demo-shop.html` and `store/demo-product.html`, made up, with
  * no real site's name or look.
  *
@@ -24,6 +24,7 @@ import {
   marqueeTilePage,
   marqueeTileSizeInPixels,
   pictureAreaHeightInPixels,
+  privacyFactsPicture,
   screenshotPage,
   screenshotSizeInPixels,
   smallTilePage,
@@ -91,7 +92,7 @@ async function main(): Promise<void> {
       await screenshot(
         "See when a price is about you.",
         "Your Price brings the shop's small-print notice to the price.",
-        cardPicture(dataAddressOf(shots.shopWithLine), 900, pictureAreaHeightInPixels.withSubline),
+        cardPicture(dataAddressOf(shots.totalAfter), 1040, pictureAreaHeightInPixels.withSubline),
       ),
     );
     writeStoreImage(
@@ -101,8 +102,8 @@ async function main(): Promise<void> {
         "The notice New York requires, moved next to the price.",
         beforeAfterPictures(
           yourPrice,
-          dataAddressOf(shots.cardBefore),
-          dataAddressOf(shots.cardAfter),
+          dataAddressOf(shots.totalBefore),
+          dataAddressOf(shots.totalAfter),
           pictureAreaHeightInPixels.withSubline,
         ),
       ),
@@ -112,14 +113,14 @@ async function main(): Promise<void> {
       await screenshot(
         "See which sites priced you.",
         "A list kept in your browser, with where each site put its notice.",
-        cardPicture(dataAddressOf(shots.popup), 320 * 2, pictureAreaHeightInPixels.withSubline),
+        cardPicture(dataAddressOf(shots.popupSites), 800, pictureAreaHeightInPixels.withSubline),
       ),
     );
     writeStoreImage(
       "screenshot-4-control.png",
       await screenshot(
         "Check the signed-out price.",
-        "On Amazon, Walmart and Target, when you turn it on.",
+        "On Amazon and Walmart, when you turn it on.",
         cardPicture(
           dataAddressOf(shots.productWithCheck),
           1000,
@@ -131,8 +132,13 @@ async function main(): Promise<void> {
       "screenshot-5-privacy.png",
       await screenshot(
         "Nothing about you leaves your browser.",
-        "No account, no server. The one request it makes carries no cookies.",
-        cardPicture(dataAddressOf(shots.welcome), 1000, pictureAreaHeightInPixels.withSubline),
+        "The signed-out check is the only request it makes.",
+        privacyFactsPicture(yourPrice, [
+          "No account and no analytics.",
+          "Your list of sites stays in your browser.",
+          "The signed-out check is off by default.",
+          "It carries no cookies.",
+        ]),
       ),
     );
     writeStoreImage(
@@ -147,7 +153,7 @@ async function main(): Promise<void> {
         marqueeTilePage(
           fontFaceCss,
           yourPrice,
-          cardPicture(dataAddressOf(shots.cardAfter), 700, 440),
+          cardPicture(dataAddressOf(shots.totalAfter), 700, 440),
         ),
       ),
     );

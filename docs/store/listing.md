@@ -12,11 +12,12 @@ Moves the "set using your personal data" notice to the price and checks it signe
 
 Some prices are set for you, from what a shop knows about you. Your Price shows you when.
 
-- Finds the notice New York requires, "This price was set by an algorithm using your personal data", and Connecticut's from July 2027, on any site.
+- Finds the notice New York requires, "This price was set by an algorithm using your personal data", and Connecticut's from July 2027, on shops, delivery apps, tickets and travel.
 - Puts one line right under the price it is about, and says where the shop put its own: in small print, further down, or out of sight.
 - On a checkout pop-up with no price nearby, shows a small banner with a button that takes you to the shop's notice.
+- Tells you in the popup what it found on this page, and turns off for any site with one press.
 - Keeps a list of the sites that said they priced you with your data, in your browser.
-- If you turn it on: on Amazon, Walmart and Target, loads the product again without your cookies and shows the signed-out price when it differs by at least a dollar and 2%.
+- If you turn it on: on Amazon and Walmart, loads the product again without your cookies and shows the signed-out price when it differs by at least a dollar and 2%.
 
 A different signed-out price has ordinary causes too, like your delivery address or a member price, so Your Price shows what each page said and leaves the judgment to you. It has no account, no analytics and no server. The signed-out check is the only request it makes, and it carries no cookies and nothing from your page. Nothing about you leaves your browser.
 
@@ -31,12 +32,15 @@ shop's own notice, and, if they turn it on, from the price a signed-out visitor 
 
 ## Permission justifications
 
-- **Content script on all https sites (top frame only)**: the notice New York requires can appear
-  on any shop, delivery app, rideshare or ticket site. The script reads the page's text to find
+- **Content script on https sites (top frame only)**: the notice New York requires can appear on
+  any shop, delivery app, rideshare or ticket site, at any address, so no shorter list would do.
+  Sites that set no prices this way (mail, search, chat, social, documents, .gov) are excluded in
+  the manifest. The script reads the page's text to find
   it and adds one line under the price. It makes no network requests.
-- **storage**: keeps the two switches and the list of sites that showed the notice in local
-  storage; keeps "Hide here" and the last 30 minutes of signed-out results in session memory.
-- **Optional host permissions, www.amazon.com, www.walmart.com, www.target.com**: asked for only
+- **storage**: keeps the two switches, the sites the person turned it off on and the list of
+  sites that showed the notice in local storage, none of it from a private window; keeps the last
+  30 minutes of signed-out results in session memory.
+- **Optional host permissions, www.amazon.com and www.walmart.com**: asked for only
   when the person turns on the signed-out check, and given back when they turn it off. The
   service worker loads the product page the person is on once more, without cookies, to read the
   signed-out price.
@@ -49,7 +53,7 @@ No. Every script and list is in the package.
 
 - Does not collect any of the listed data types. The page's text is read in the page to find the
   notice and the price, and never stored or transmitted. The list of sites that showed the notice
-  is kept in the extension's local storage on the device, never synced or transmitted. The
+  and the sites it is turned off on are kept in the extension's local storage on the device, never synced or transmitted. The
   signed-out load sends nothing about the person: no cookies and nothing from the page.
 - Certify: not sold to third parties; not used or transferred for purposes unrelated to the single
   purpose; not used for creditworthiness or lending.
@@ -67,14 +71,14 @@ by `node tools/make-store-images.ts` and `node tools/make-promo-videos.ts` after
 
 | File | What it shows |
 |---|---|
-| `store/images/screenshot-1-effect.png` | "See when a price is about you." The checkout with the line under its total. |
-| `store/images/screenshot-2-before-after.png` | "Out of the small print." The order without and with Your Price. |
+| `store/images/screenshot-1-effect.png` | "See when a price is about you." An order's total with the line under it. |
+| `store/images/screenshot-2-before-after.png` | "Out of the small print." The total and its small print without Your Price, and the total with it. |
 | `store/images/screenshot-3-popup.png` | "See which sites priced you." The popup. |
 | `store/images/screenshot-4-control.png` | "Check the signed-out price." The signed-out line on a product page. |
-| `store/images/screenshot-5-privacy.png` | "Nothing about you leaves your browser." The welcome page. |
+| `store/images/screenshot-5-privacy.png` | "Nothing about you leaves your browser." The icon and four privacy facts. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in crimson. |
-| `store/images/marquee-tile-1400x560.png` | Marquee tile, in crimson: icon, name, "An extension by Nick Harder" and the order with the line. |
-| `store/promo-trailer.mp4` | 40 seconds, 1920x1080, with music in C major, for the listing's YouTube video: "Is this your price, or everyone's?", the small print lit, the line under the price, the family's blade cutting the old order in two ("See when a price is about you."), the signed-out check, where it works, and the end card. |
+| `store/images/marquee-tile-1400x560.png` | Marquee tile, in crimson: icon, name, "An extension by Nick Harder" and the total with the line. |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in C major, for the listing's YouTube video: the total, the camera down into its small print, the family's blade cutting the old order in two and the line under the price ("See when a price is about you."), the signed-out check, where it works, and the end card. |
 | `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the small print, the cut, the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 
