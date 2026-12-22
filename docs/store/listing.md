@@ -38,9 +38,8 @@ shop's own notice, and, if they turn it on, from the price a signed-out visitor 
   the manifest. The script reads the page's text to find
   it and adds one line under the price. It makes no network requests.
 - **storage**: keeps the two switches, the sites the person turned it off on and the list of
-  sites that showed the notice in local storage, neither list from a
-  private window; keeps the last
-  30 minutes of signed-out results in session memory.
+  sites that showed the notice in local storage, neither list from a private window; keeps the
+  last 30 minutes of signed-out results in session memory.
 - **Optional host permissions, www.amazon.com and www.walmart.com**: asked for only
   when the person turns on the signed-out check, and given back when they turn it off. The
   service worker loads the product page the person is on once more, without cookies, to read the
@@ -52,10 +51,19 @@ No. Every script and list is in the package.
 
 ## Data usage (privacy practices tab)
 
-- Does not collect any of the listed data types. The page's text is read in the page to find the
-  notice and the price, and never stored or transmitted. The list of sites that showed the notice
-  and the sites it is turned off on are kept in the extension's local storage on the device, never synced or transmitted. The
-  signed-out load sends nothing about the person: no cookies and nothing from the page.
+Chrome asks for data an extension handles in the browser too, even when none of it is sent. Tick:
+
+- **Website content**: it reads the page's text and tooltips to find the notice and the prices near
+  it, and on Amazon and Walmart product pages, with the signed-out check on, the product's id, title
+  and price. The page's text is never stored. The price from a signed-out check is kept in memory
+  for 30 minutes.
+- **Web history**: it keeps, in local storage in this browser, each site that showed the notice, the
+  notice's wording and place, and when and how often it was seen, and the sites the person turned it
+  off on. The person can forget the list of notices in the popup.
+
+Tick nothing else. Nothing about the person is sent anywhere. With the signed-out check on, the
+product page's address is loaded again from the same shop, without cookies.
+
 - Certify: not sold to third parties; not used or transferred for purposes unrelated to the single
   purpose; not used for creditworthiness or lending.
 
