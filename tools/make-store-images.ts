@@ -91,7 +91,7 @@ async function main(): Promise<void> {
       "screenshot-1-effect.png",
       await screenshot(
         "See when a price is about you.",
-        "Your Price brings the shop's small-print notice to the price.",
+        "Your Price brings the shop’s small-print notice to the price.",
         cardPicture(dataAddressOf(shots.totalAfter), 1040, pictureAreaHeightInPixels.withSubline),
       ),
     );

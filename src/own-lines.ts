@@ -216,7 +216,7 @@ export function drawBanner(
     }
   };
   const close = buttonOf("close", "×", closeBanner);
-  close.setAttribute("aria-label", "Close Your Price's banner");
+  close.setAttribute("aria-label", "Close Your Price’s banner");
   banner.append(
     elementOf("span", "mark", "Your Price"),
     sentence,

@@ -22,7 +22,7 @@ const REPOSITORY_ROOT = join(import.meta.dirname, "..");
 const SHOP_ADDRESS = "https://ordermill.example/checkout";
 
 /** The made-up product, at an address the signed-out check reads. */
-const PRODUCT_ADDRESS = "https://www.amazon.com/Quietline-Wireless-Headphones/dp/B0EXAMPLE1";
+const PRODUCT_ADDRESS = "https://www.amazon.com/Quietline-Headphones/dp/B0EXAMPLE1";
 
 /** The product's price signed in, and signed out. */
 const SIGNED_IN_PRICE = "89.99";
@@ -173,7 +173,7 @@ export async function takeShots(): Promise<Shots> {
     await worker.evaluate(() => chrome.storage.local.set({ yourPriceNoticesOn: true }));
 
     const product = await context.newPage();
-    await product.setViewportSize({ width: 800, height: 620 });
+    await product.setViewportSize({ width: 688, height: 620 });
     await product.goto(PRODUCT_ADDRESS);
     await lineShown(product);
     const productCrop = await product.evaluate((margin) => {
@@ -184,7 +184,7 @@ export async function takeShots(): Promise<Shots> {
         x: title.x - margin,
         y: title.y - margin,
         width: title.width + margin * 2,
-        height: line.bottom - title.y + margin * 1.5,
+        height: line.bottom - title.y + margin * 1.9,
       };
     }, CROP_MARGIN);
     const productWithCheck = await product.screenshot({ clip: productCrop });

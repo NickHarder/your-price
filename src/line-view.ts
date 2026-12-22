@@ -31,7 +31,7 @@ const PLACEMENT_DETAILS: Readonly<Record<Placement, string>> = {
   "near-price": "The shop says so next to the price.",
   "small-print": "The shop says so in small print.",
   elsewhere: "The shop says so further down the page.",
-  hidden: "The shop's own notice is on this page, out of sight.",
+  hidden: "The shop’s own notice is on this page, out of sight.",
 };
 
 /**
@@ -107,11 +107,11 @@ export function lastCheckText(shop: Shop, outcome: CheckOutcome): string {
     case "different":
       return `Last check, ${shopName}: a different price signed out.`;
     case "unreadable":
-      return `Last check, ${shopName}: the signed-out page wasn't a product page, so nothing shown.`;
+      return `Last check, ${shopName}: the signed-out page wasn’t a product page, so nothing shown.`;
     case "seller":
       return `Last check, ${shopName}: this link picks one seller, so nothing compared.`;
     case "failed":
-      return `Last check, ${shopName}: couldn't load the signed-out page.`;
+      return `Last check, ${shopName}: couldn’t load the signed-out page.`;
   }
 }
 
