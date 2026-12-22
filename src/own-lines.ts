@@ -97,6 +97,9 @@ export function buttonOf(className: string, text: string, onPress: () => void): 
   return button;
 }
 
+/** What is drawn now, by kind: a selector on the page wouldn't reach a line in a shop's component. */
+const drawnHosts = new Map<string, HTMLElement>();
+
 /** A shadow host with the family's style in it. */
 function shadowHostOf(tagName: string, kind: string): { host: HTMLElement; shadow: ShadowRoot } {
   const host = document.createElement(tagName);
@@ -114,6 +117,7 @@ function shadowHostOf(tagName: string, kind: string): { host: HTMLElement; shado
   const style = document.createElement("style");
   style.textContent = OWN_STYLE;
   shadow.append(style);
+  drawnHosts.set(kind, host);
   return { host, shadow };
 }
 
@@ -123,9 +127,8 @@ function shadowHostOf(tagName: string, kind: string): { host: HTMLElement; shado
  * @param kind - Which: a line's kind, or "banner".
  */
 export function removeOwn(kind: LineKind | "banner"): void {
-  for (const element of document.querySelectorAll(`[data-your-price="${kind}"]`)) {
-    element.remove();
-  }
+  drawnHosts.get(kind)?.remove();
+  drawnHosts.delete(kind);
 }
 
 /** Put a line in its spot, after any other line of ours already there. */

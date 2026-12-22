@@ -98,9 +98,11 @@ async function loadSignedOut(address: string): Promise<SignedOutReply> {
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   const request = message as SignedOutRequest | WhyRequest | NoticeSeen | null;
   if (request?.type === "notice-seen") {
-    // Never from a private window; the site is the one Chrome says the message came from.
-    if (sender.url !== undefined && sender.tab?.incognito === false) {
-      addSite(new URL(sender.url).host, request);
+    // Never from a private window. A page's own host is the one Chrome says the message came from;
+    // a frame names the site it is in.
+    const address = sender.frameId === 0 ? sender.url : `https://${request.siteHost}/`;
+    if (address !== undefined && URL.canParse(address) && sender.tab?.incognito === false) {
+      addSite(new URL(address).host, request);
     }
     return false;
   }

@@ -49,6 +49,21 @@ describe("product pages", () => {
     ).toBe(2488);
   });
 
+  it("takes Amazon's price under the title before the buy box's, whichever comes first", () => {
+    const page = pageOf(`
+      <div id="corePrice_feature_div"><span class="a-price" id="box"><span class="a-offscreen">$19.00</span></span></div>
+      ${AMAZON_PAGE}`);
+    expect(readProductPage(page, "https://www.amazon.com/dp/B0EXAMPLE1")?.priceCents).toBe(4399);
+    expect(priceAnchorOf(page, "amazon")?.className).toBe("a-price priceToPay");
+  });
+
+  it("never reads another currency's amount as dollars", () => {
+    const page = pageOf(`<span id="productTitle">Example</span>
+      <div id="corePriceDisplay_desktop_feature_div"><span class="a-price priceToPay"><span class="a-offscreen"> </span><span aria-hidden="true"><span class="a-price-symbol">CAD </span><span class="a-price-whole">30.</span><span class="a-price-fraction">00</span></span></span></div>`);
+    expect(readProductPage(page, "https://www.amazon.com/dp/B0EXAMPLE1")?.priceCents).toBeNull();
+    expect(priceCentsOf("C$30.00")).toBeNull();
+  });
+
   it("reads a robot check or a sign-in page as nothing", () => {
     expect(
       readProductPage(

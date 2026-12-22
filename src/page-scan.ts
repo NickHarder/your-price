@@ -6,13 +6,19 @@
  * a closed dialog), or a tooltip in an element's `title` or `aria-label`. Each is read by its
  * block, the nearest element that isn't inline formatting, so a short notice is told apart from a
  * paragraph that quotes the law.
+ *
+ * Shops built from web components keep parts of a page in shadow roots, which a walk of the page
+ * passes by. `shadowRootsUnder` lists them so each is read as a page of its own, and the way up from
+ * a notice to its price goes through them.
  */
 import {
   type DisclosureMatch,
   findDisclosure,
   LONGEST_BLOCK_READ_CHARACTERS,
   mightHoldDisclosure,
+  NOTICE_WORD,
 } from "./disclosure.ts";
+import { holdsPrice, namesCurrency } from "./money.ts";
 import type { Placement } from "./sites.ts";
 
 /** A notice found on the page. */
@@ -69,16 +75,13 @@ const PRICE_SEARCH_LEVELS = 6;
 /** A price this far from the notice, in pixels, is near it; further is "elsewhere". */
 const NEAR_PRICE_PIXELS = 200;
 
-/** A price as a shop writes it: "$43.99", "$1,299", "$1299", "US$ 5". */
-const MONEY = /\$\s?\d/;
-
 /** More prices than this together are a list of things, and a notice there is about no single one. */
 const MOST_PRICES_IN_ONE_ORDER = 12;
 
 /** Enough prices to know a list from an order, so a page of thousands isn't read whole. */
 const MOST_PRICES_READ = 60;
 
-/** How far up from "$" to look for the element that holds the whole price. */
+/** How far up from a currency to look for the element that holds the whole price. */
 const PRICE_PART_LEVELS = 3;
 
 /** An element's own words, at most this long, can be a price; longer is a sentence. */
@@ -88,6 +91,88 @@ const LONGEST_PRICE_TEXT = 24;
  * The tag name Your Price's own elements start with, so it never reads its own lines.
  */
 export const OWN_TAG_PREFIX = "YOUR-PRICE-";
+
+/** The most shadow roots read on a page, so one of endless components isn't read whole. */
+const MOST_SHADOW_ROOTS = 1000;
+
+/** What a page can be read under: an element, or a component's shadow root. */
+export type ScanRoot = Element | ShadowRoot;
+
+/**
+ * An element's shadow root, or null. Chrome shows an extension the closed ones of custom elements
+ * too, which a page keeps from its own scripts and not from the person looking at it.
+ */
+function shadowRootOf(element: Element): ShadowRoot | null {
+  if (element.shadowRoot !== null) {
+    return element.shadowRoot;
+  }
+  return element.localName.includes("-") && typeof chrome !== "undefined"
+    ? (chrome.dom?.openOrClosedShadowRoot(element as HTMLElement) ?? null)
+    : null;
+}
+
+/**
+ * List the shadow roots under a root, and those inside them, leaving out Your Price's own.
+ *
+ * @param root - Where to look; an element's own shadow root counts.
+ * @returns The shadow roots, outermost first, at most `MOST_SHADOW_ROOTS`.
+ */
+export function shadowRootsUnder(root: ScanRoot): ShadowRoot[] {
+  const found: ShadowRoot[] = [];
+  const waiting: ScanRoot[] = [root];
+  for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+    const elements =
+      next instanceof Element ? [next, ...next.querySelectorAll("*")] : next.querySelectorAll("*");
+    for (const element of elements) {
+      const shadow = element.tagName.startsWith(OWN_TAG_PREFIX) ? null : shadowRootOf(element);
+      if (shadow !== null) {
+        found.push(shadow);
+        waiting.push(shadow);
+        if (found.length >= MOST_SHADOW_ROOTS) {
+          return found;
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/** The element a node is in: its parent, or the component whose shadow root it is at the top of. */
+function parentAcross(node: Node): Element | null {
+  if (node.parentElement !== null) {
+    return node.parentElement;
+  }
+  const root = node.parentNode;
+  return root instanceof ShadowRoot ? root.host : null;
+}
+
+/** Whether an element, or anything it is in, matches a selector; through shadow roots too. */
+function isWithin(element: Element, selector: string): boolean {
+  for (let node: Element | null = element; node !== null; node = parentAcross(node)) {
+    if (node.matches(selector)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** The text nodes under an element, those in its components' shadow roots included. */
+function* textNodesUnder(root: ScanRoot): Generator<Text> {
+  const walker = (root.ownerDocument ?? document).createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
+  for (let node: Node | null = root; node !== null; node = walker.nextNode()) {
+    if (node instanceof Element) {
+      const shadow = shadowRootOf(node);
+      if (shadow !== null) {
+        yield* textNodesUnder(shadow);
+      }
+    } else if (node instanceof Text) {
+      yield node;
+    }
+  }
+}
 
 /**
  * The block of an element: itself, or its nearest ancestor that isn't inline formatting. A line
@@ -106,7 +191,7 @@ export function blockOf(element: Element): Element {
 
 /** Whether an element is inside Your Price's own lines or a skipped element. */
 function isSkipped(element: Element): boolean {
-  for (let node: Element | null = element; node !== null; node = node.parentElement) {
+  for (let node: Element | null = element; node !== null; node = parentAcross(node)) {
     if (SKIPPED_TAGS.has(node.tagName) || node.tagName.startsWith(OWN_TAG_PREFIX)) {
       return true;
     }
@@ -177,7 +262,7 @@ function fontPixelsOf(element: Element): number | null {
 /** Whether an element's own words are a price and little else. */
 function isPriceElement(element: Element): boolean {
   const words = (element.textContent ?? "").replace(/\s+/g, " ").trim();
-  return words.length <= LONGEST_PRICE_TEXT && MONEY.test(words);
+  return words.length <= LONGEST_PRICE_TEXT && holdsPrice(words);
 }
 
 /** Whether a price is struck out: what it used to cost, not what it costs. */
@@ -206,9 +291,8 @@ function mainPriceOf(prices: readonly Element[]): Element | null {
 /** The innermost price elements under a root that a shopper can see, up to `MOST_PRICES_READ`. */
 function visiblePricesUnder(root: Element): Element[] {
   const prices = new Set<Element>();
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    if (!node.nodeValue?.includes("$")) {
+  for (const node of textNodesUnder(root)) {
+    if (!namesCurrency(node.data)) {
       continue;
     }
     // "$43.99" is one element; "$" "43" "99" are three, and their parent is the price.
@@ -258,7 +342,7 @@ function closestPriceTo(notice: Element, prices: readonly Element[]): Element | 
  * @returns The price's element, or null when no price is near.
  */
 export function priceNear(notice: Element): Element | null {
-  let ancestor = notice.parentElement;
+  let ancestor = parentAcross(notice);
   for (let level = 0; level < PRICE_SEARCH_LEVELS && ancestor !== null; level += 1) {
     const prices = visiblePricesUnder(ancestor);
     if (prices.length > MOST_PRICES_IN_ONE_ORDER) {
@@ -275,7 +359,7 @@ export function priceNear(notice: Element): Element | null {
       return distance === null || distance <= NEAR_PRICE_PIXELS ? price : null;
     }
     // The page's body is the last place to look; above it is nothing a price could be in.
-    ancestor = ancestor.tagName === "BODY" ? null : ancestor.parentElement;
+    ancestor = ancestor.tagName === "BODY" ? null : parentAcross(ancestor);
   }
   return null;
 }
@@ -314,7 +398,7 @@ function noticeOf(element: Element, words: string, fromTooltip: boolean): FoundN
   if (
     match === null ||
     isSkipped(element) ||
-    element.closest(QUOTING_ELEMENTS) !== null ||
+    isWithin(element, QUOTING_ELEMENTS) ||
     isArticle(element.ownerDocument)
   ) {
     return null;
@@ -324,20 +408,20 @@ function noticeOf(element: Element, words: string, fromTooltip: boolean): FoundN
 }
 
 /** Find the first notice in the text under a root. */
-function noticeInText(root: Element): FoundNotice | null {
+function noticeInText(root: ScanRoot): FoundNotice | null {
   // A cheap test over every word under the root, hidden ones included, before walking it. Spaces
   // are left out of it, since a tag can stand between "personal" and "data".
-  if (!/personal/i.test(root.textContent ?? "")) {
+  if (!NOTICE_WORD.test(root.textContent ?? "")) {
     return null;
   }
   const seenBlocks = new Set<Element>();
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const parent = node.parentElement;
     if (
       parent === null ||
       SKIPPED_TAGS.has(parent.tagName) ||
-      !/personal/i.test(node.nodeValue ?? "")
+      !NOTICE_WORD.test(node.nodeValue ?? "")
     ) {
       continue;
     }
@@ -355,9 +439,10 @@ function noticeInText(root: Element): FoundNotice | null {
 }
 
 /** Find the first notice in a tooltip under a root, the root included. */
-function noticeInTooltips(root: Element): FoundNotice | null {
+function noticeInTooltips(root: ScanRoot): FoundNotice | null {
   const selector = TOOLTIP_ATTRIBUTES.map((attribute) => `[${attribute}]`).join(", ");
-  for (const element of [root, ...root.querySelectorAll(selector)]) {
+  const own = root instanceof Element ? [root] : [];
+  for (const element of [...own, ...root.querySelectorAll(selector)]) {
     for (const attribute of TOOLTIP_ATTRIBUTES) {
       const words = element.getAttribute(attribute);
       if (words !== null && mightHoldDisclosure(words)) {
@@ -372,13 +457,15 @@ function noticeInTooltips(root: Element): FoundNotice | null {
 }
 
 /**
- * Find the first pricing notice under a root.
+ * Find the first pricing notice under a root, not looking into the shadow roots there.
  *
- * @param root - Where to look: the page's body, or an element the page just added.
+ * @param root - Where to look: the page's body, an element the page just added, or a shadow root.
  * @returns The notice, or null when there is none.
  */
-export function findNotice(root: Element): FoundNotice | null {
-  return isSkipped(root) ? null : (noticeInText(root) ?? noticeInTooltips(root));
+export function findNotice(root: ScanRoot): FoundNotice | null {
+  return isSkipped(root instanceof Element ? root : root.host)
+    ? null
+    : (noticeInText(root) ?? noticeInTooltips(root));
 }
 
 /** Where a line goes: after an element, or inside it at its end. */

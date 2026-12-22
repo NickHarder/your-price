@@ -6,8 +6,9 @@ Read `README.md` first. Before a commit: `npm run typecheck && npm run lint && n
 - Strict TypeScript, Biome, `.ts` suffixes on relative imports. Names say what the thing is; a doc
   comment on every module, function and exported constant.
 - Test first under `tests/` with vitest. Never weaken a test to make it pass.
-- `src/disclosure.ts`, `src/comparison.ts`, `src/line-view.ts` and `src/sites.ts` are pure: no
-  `chrome`, no DOM, no network.
+- `src/disclosure.ts`, `src/automated-pricing.ts`, `src/money.ts`, `src/frames.ts`,
+  `src/comparison.ts`, `src/line-view.ts` and `src/sites.ts` are pure: no `chrome`, no DOM, no
+  network.
 - The page is hostile: build DOM with `createElement` and `textContent`, never HTML strings; draw
   only in Your Price's own shadow roots (`src/own-lines.ts`), and act only on trusted clicks;
   light colours only on the page, since shops stay white.

@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { findNotice, lineSpotOf, priceNear } from "../src/page-scan.ts";
+import { findNotice, lineSpotOf, priceNear, shadowRootsUnder } from "../src/page-scan.ts";
 
 /** Put a page body in the test document and return the body. */
 function bodyOf(bodyHtml: string): HTMLElement {
@@ -195,5 +195,51 @@ describe("the line's spot", () => {
     expect(
       spotIn(`<section><a id="link" href="#"><div><b id="price">$5</b></div></a></section>`),
     ).toBe("after SECTION");
+  });
+});
+
+describe("a shop built from components", () => {
+  /** Give the element with this id a shadow root holding some HTML. */
+  const shadowIn = (root: Document | ShadowRoot, id: string, html: string): ShadowRoot => {
+    const shadow = (root.getElementById(id) as Element).attachShadow({ mode: "open" });
+    shadow.innerHTML = html;
+    return shadow;
+  };
+  const NOTICE = "This price was set by an algorithm using your personal data";
+
+  it("finds a notice in a component, and its price in the component beside it", () => {
+    const body = bodyOf(
+      `<main><shop-price id="price"></shop-price><shop-note id="note"></shop-note></main>`,
+    );
+    shadowIn(document, "price", `<div><b id="amount">$43.99</b></div>`);
+    const inner = shadowIn(document, "note", `<shop-text id="text"></shop-text>`);
+    shadowIn(inner, "text", `<style>p { color: gray }</style><p>${NOTICE}</p>`);
+    expect(findNotice(body)).toBeNull();
+    const shadows = shadowRootsUnder(body);
+    expect(shadows).toHaveLength(3);
+    const found = shadows.map(findNotice).find((notice) => notice !== null);
+    expect(found?.element.tagName).toBe("P");
+    expect(found?.price?.id).toBe("amount");
+  });
+
+  it("passes over a component inside a quotation, and Your Price's own", () => {
+    const body = bodyOf(
+      `<blockquote><shop-note id="note"></shop-note></blockquote><your-price-line id="own"></your-price-line>`,
+    );
+    shadowIn(document, "note", `<p>${NOTICE}</p>`);
+    shadowIn(document, "own", `<p>${NOTICE}</p>`);
+    const shadows = shadowRootsUnder(body);
+    expect(shadows).toHaveLength(1);
+    expect(shadows.map(findNotice)).toEqual([null]);
+  });
+});
+
+describe("prices in other currencies", () => {
+  it("finds the price in euros a European notice is about", () => {
+    const body = bodyOf(`<div><p><b>12,99 €</b></p>
+      <p>Der Preis wurde auf der Grundlage einer automatisierten Entscheidungsfindung personalisiert.</p></div>`);
+    const found = findNotice(body);
+    expect(found?.match.wording).toBe("automated");
+    expect(found?.price?.textContent).toBe("12,99 €");
   });
 });

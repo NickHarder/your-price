@@ -59,6 +59,30 @@ function walmartPage(price: string): string {
   </main></body></html>`;
 }
 
+/** A shop whose checkout is a frame from another address, and the same frame in a site left out. */
+const FRAMED_ADDRESS = "https://framed.example-shop.test/checkout";
+const PAY_ADDRESS = "https://pay.example-payments.test/form";
+const FRAMING_PAGE = `<!doctype html><html lang="en"><head><title>Checkout</title></head><body>
+  <main><h1>Checkout</h1><iframe title="Payment" src="${PAY_ADDRESS}" width="600" height="400"></iframe></main></body></html>`;
+const LEFT_OUT_ADDRESS = "https://www.reddit.com/r/framed";
+
+/** A shop of components with closed shadow roots, which draw themselves two seconds late. */
+const COMPONENTS_ADDRESS = "https://components.example-shop.test/basket";
+const COMPONENTS_PAGE = `<!doctype html><html lang="en"><head><title>Basket</title></head><body>
+  <main><shop-total></shop-total><shop-note></shop-note></main>
+  <script>
+    function define(name, html) {
+      customElements.define(name, class extends HTMLElement {
+        constructor() { super(); this.root = this.attachShadow({ mode: "closed" }); }
+        connectedCallback() { this.root.innerHTML = html; window[name] = this.root; }
+      });
+    }
+    setTimeout(() => {
+      define("shop-total", '<p><b style="font-size: 24px">24,90 €</b></p>');
+      define("shop-note", '<p style="font-size: 10px">Le prix a été personnalisé sur la base d’une prise de décision automatisée.</p>');
+    }, 1500);
+  </script></body></html>`;
+
 /** A product whose signed-out price differs, for the "Why prices differ" button. */
 const DIFFERENT_ADDRESS = "https://www.walmart.com/ip/Lamp/1000003";
 
@@ -84,6 +108,10 @@ beforeAll(async () => {
   await serve(ORDER_ADDRESS, ORDER_PAGE);
   await serve(BUSY_ADDRESS, BUSY_PAGE);
   await serve(DIALOG_ADDRESS, DIALOG_PAGE);
+  await serve(FRAMED_ADDRESS, FRAMING_PAGE);
+  await serve(LEFT_OUT_ADDRESS, FRAMING_PAGE);
+  await serve(PAY_ADDRESS, ORDER_PAGE);
+  await serve(COMPONENTS_ADDRESS, COMPONENTS_PAGE);
   await serve(KETTLE_ADDRESS, walmartPage("$20.00"));
   await serve(`https://www.walmart.com${TOASTER_PATH}`, walmartPage("$50.00"));
   await context.route(DIFFERENT_ADDRESS, async (route) => {
@@ -194,6 +222,68 @@ describe("Your Price on pages that misbehave", () => {
     await Promise.all([...pages, popup].map((page) => page.close()));
   });
 
+  it("finds a notice in a checkout's frame, and lists and turns off the shop, not the frame", async () => {
+    const page = await open(FRAMED_ADDRESS);
+    const frame = page.frameLocator("iframe");
+    await frame.locator(LINE).waitFor({ timeout: 6000 });
+    const popup = await context.newPage();
+    await popup.addInitScript(() => {
+      const query = chrome.tabs.query.bind(chrome.tabs);
+      const queryShop = async (): Promise<chrome.tabs.Tab[]> => {
+        for (const tab of await query({})) {
+          const status = await chrome.tabs
+            .sendMessage(tab.id ?? 0, { type: "page-status" }, { frameId: 0 })
+            .catch(() => null);
+          if (status?.host === "framed.example-shop.test") {
+            return [tab];
+          }
+        }
+        return [];
+      };
+      Object.assign(chrome.tabs, { query: queryShop });
+    });
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await expect
+      .poll(() => wordsOf(popup, "#page-text"))
+      .toBe("This page says a price was set for you, in small print.");
+    const names = await popup.locator(".site-name").allTextContents();
+    expect(names).toContain("framed.example-shop.test");
+    expect(names).not.toContain("pay.example-payments.test");
+    await popup.locator("#site-switch").click();
+    await expect.poll(() => frame.locator(LINE).count()).toBe(0);
+    await popup.locator("#site-switch").click();
+    await frame.locator(LINE).waitFor({ timeout: 5000 });
+    await popup.close();
+    await page.close();
+  });
+
+  it("stays out of a frame in a site the manifest leaves out", async () => {
+    const page = await open(LEFT_OUT_ADDRESS);
+    await page.waitForTimeout(2500);
+    expect(await page.frameLocator("iframe").locator(LINE).count()).toBe(0);
+    await page.close();
+  });
+
+  it("finds a French notice in closed components that draw themselves late", async () => {
+    const page = await open(COMPONENTS_ADDRESS);
+    /** The line's words in the total's closed shadow root, which only the page's script can reach. */
+    const lineWords = (): Promise<string | null> =>
+      page.evaluate(() => {
+        const root = (window as unknown as Record<string, ShadowRoot | undefined>)["shop-total"];
+        return root?.querySelector("your-price-line")?.shadowRoot?.textContent ?? null;
+      });
+    await expect
+      .poll(lineWords, { timeout: 8000 })
+      .toContain("The shop says this price was personalized by an automated decision.");
+    // The notice goes from its component, and the line with it.
+    await page.evaluate(() => {
+      const root = (window as unknown as Record<string, ShadowRoot>)["shop-note"];
+      root?.replaceChildren();
+    });
+    await expect.poll(lineWords, { timeout: 5000 }).toBeNull();
+    await page.close();
+  });
+
   it("never compares one product's price with another's when the shop changes product", async () => {
     const page = await open(KETTLE_ADDRESS);
     const line = page.locator(LINE);
@@ -263,7 +353,7 @@ describe("the site's own switch", () => {
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
     await expect
       .poll(() => wordsOf(popup, "#page-text"))
-      .toBe("This page says it priced you with your data, in small print.");
+      .toBe("This page says a price was set for you, in small print.");
     expect(await wordsOf(popup, "#site-label")).toBe("On order.example-shop.test");
     expect(await axeViolations(popup)).toEqual([]);
     await popup.locator("#site-switch").click();

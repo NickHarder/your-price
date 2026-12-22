@@ -5,6 +5,7 @@
  * and Your Price says nothing there. The signed-out check reads the signed-out copy of a page with
  * the same function, so a robot check or a sign-in wall reads as null too.
  */
+import { isOtherCurrency } from "./money.ts";
 
 /** The shops Your Price reads. */
 export type Shop = "amazon" | "walmart";
@@ -30,19 +31,25 @@ const PRODUCT_ID_PATTERNS: Readonly<Record<Shop, RegExp>> = {
   walmart: /\/ip\/(?:[^/]+\/)?(\d{5,})(?:[/?]|$)/,
 };
 
-/** Where each shop writes its title and its price paid. */
-const SHOP_SELECTORS: Readonly<Record<Shop, { readonly title: string; readonly price: string }>> = {
+/**
+ * Where each shop writes its title and its price paid, the price's places in order: Amazon writes it
+ * under the title and again in the buy box, which comes first on some pages, and the line belongs
+ * under the title's.
+ */
+const SHOP_SELECTORS: Readonly<
+  Record<Shop, { readonly title: string; readonly prices: readonly string[] }>
+> = {
   amazon: {
     title: "#productTitle",
-    price: [
+    prices: [
       "#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen",
       "#corePrice_feature_div .a-price .a-offscreen",
       ".priceToPay .a-offscreen",
-    ].join(", "),
+    ],
   },
   walmart: {
     title: "h1#main-title, h1[itemprop='name']",
-    price: "[itemprop='price']",
+    prices: ["[itemprop='price']"],
   },
 };
 
@@ -62,10 +69,10 @@ export function shopOfHost(host: string): Shop | null {
  * Read a price paid as cents from a shop's words: "$4.98", "Now $134.00", "current price $5".
  *
  * @param priceWords - The words around the price.
- * @returns Cents, or null when no dollar amount is there, or a range of them is.
+ * @returns Cents, or null when no US dollar amount is there, or a range of them is.
  */
 export function priceCentsOf(priceWords: string): number | null {
-  if (/\$\s?[\d.,]+\s*(?:-|–|—|to)\s*\$/.test(priceWords)) {
+  if (/\$\s?[\d.,]+\s*(?:-|–|—|to)\s*\$/.test(priceWords) || isOtherCurrency(priceWords)) {
     return null;
   }
   const priceMatch = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/.exec(priceWords);
@@ -75,6 +82,17 @@ export function priceCentsOf(priceWords: string): number | null {
   const dollars = Number(priceMatch[1].replaceAll(",", ""));
   const cents = Number((priceMatch[2] ?? "0").padEnd(2, "0"));
   return dollars * 100 + cents;
+}
+
+/** The element that holds the price paid, from the first of the shop's places that is there. */
+function priceElementOf(page: Document, shop: Shop): Element | null {
+  for (const selector of SHOP_SELECTORS[shop].prices) {
+    const element = page.querySelector(selector);
+    if (element !== null) {
+      return element;
+    }
+  }
+  return null;
 }
 
 /** Fold an element's words: spaces folded, ends trimmed; "" when it is missing. */
@@ -92,6 +110,9 @@ function shownPriceCentsOf(priceElement: Element | null): number | null {
   }
   const content = priceElement.getAttribute("content");
   const parts = priceElement.closest(".a-price");
+  if (isOtherCurrency(wordsOf(parts ?? priceElement))) {
+    return null;
+  }
   const dollars = wordsOf(parts?.querySelector(".a-price-whole") ?? null).replace(/\D/g, "");
   const cents = wordsOf(parts?.querySelector(".a-price-fraction") ?? null);
   return (
@@ -231,7 +252,7 @@ export function readProductPage(page: Document, pageAddress: string): ProductRea
   if (title === "") {
     return null;
   }
-  const shownCents = shownPriceCentsOf(page.querySelector(selectors.price));
+  const shownCents = shownPriceCentsOf(priceElementOf(page, shop));
   const priceCents = shownCents ?? structured?.priceCents ?? null;
   return {
     shop,
@@ -251,7 +272,7 @@ export function readProductPage(page: Document, pageAddress: string): ProductRea
  * @returns The price's element, or null when the page has none.
  */
 export function priceAnchorOf(page: Document, shop: Shop): Element | null {
-  const price = page.querySelector(SHOP_SELECTORS[shop].price);
+  const price = priceElementOf(page, shop);
   if (price === null) {
     return null;
   }

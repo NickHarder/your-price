@@ -9,10 +9,12 @@ device.
 
 ## What it does
 
-- **The notice line** (on by default, top frame only). New York has required
+- **The notice line** (on by default, in pages and the frames in them). New York has required
   "THIS PRICE WAS SET BY AN ALGORITHM USING YOUR PERSONAL DATA" since November 10, 2025
   (General Business Law § 349-a); Connecticut requires "THIS PRICE WAS INCREASED USING YOUR
-  PERSONAL DATA" from July 1, 2027. When a page gives either, or words close to them, Your Price
+  PERSONAL DATA" from July 1, 2027; and in the EU a shop must say "that the price was
+  personalised on the basis of automated decision-making" (Directive 2011/83/EU, Article 6(1)(ea)),
+  read in English, German, French, Spanish, Italian and Dutch. When a page gives either, or words close to them, Your Price
   puts one line under the price it is about and says where the shop put its own: next to the
   price, in small print, further down, or out of sight (a collapsed section, a closed dialog, a
   tooltip). With no price near, as on a checkout pop-up, a banner at the top says so, with
@@ -49,7 +51,10 @@ node tools/make-promo-videos.ts                 # after a build: the 30-second t
 | Path | What it is |
 |---|---|
 | `src/disclosure.ts` | The laws' wordings and the matcher that tells a notice from a quote. Pure. A new state is one entry. |
-| `src/page-scan.ts` | Finds a notice in the page (text, small print, hidden, tooltips), where it is, and the price it is about. |
+| `src/automated-pricing.ts` | The EU's notice, in six languages. Pure. |
+| `src/money.ts` | Telling a price from other words, in shops' currencies and formats. Pure. |
+| `src/frames.ts` | Which site a frame is part of, and which frames are left alone. Pure. |
+| `src/page-scan.ts` | Finds a notice in the page (text, small print, hidden, tooltips, components' shadow roots), where it is, and the price it is about. |
 | `src/comparison.ts` | The signed-out check's rule: $1 and 2%, confirmed twice. Pure. |
 | `src/product-page.ts` | Reads a product page's id, title and price, or nothing when the price depends on a choice. |
 | `src/line-view.ts` | Every sentence on the page and in the popup. Pure. |

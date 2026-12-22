@@ -81,16 +81,16 @@ describe("the popup's words", () => {
   });
 
   it("sums up the list", () => {
-    expect(sitesSummary(0)).toBe("None yet. Shops mostly show the notice to New York shoppers.");
-    expect(sitesSummary(1)).toBe("1 site said it priced you with your data.");
-    expect(sitesSummary(4)).toBe("4 sites said they priced you with your data.");
+    expect(sitesSummary(0)).toBe("None yet. New York and the EU make shops say so.");
+    expect(sitesSummary(1)).toBe("1 site said it set a price for you.");
+    expect(sitesSummary(4)).toBe("4 sites said they set a price for you.");
   });
 
   it("says what the page in front holds, and names its site on the switch", () => {
     expect(
       pageView({ host: "www.example-eats.com", siteOff: false, notice: "small-print" }),
     ).toEqual({
-      text: "This page says it priced you with your data, in small print.",
+      text: "This page says a price was set for you, in small print.",
       site: { label: "On example-eats.com", isOn: true },
     });
     expect(pageView({ host: "a.test", siteOff: false, notice: null }).text).toBe(

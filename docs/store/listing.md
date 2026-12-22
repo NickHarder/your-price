@@ -13,11 +13,13 @@ Moves the "set using your personal data" notice to the price and checks it signe
 Some prices are set for you, from what a shop knows about you. Your Price shows you when.
 
 - Finds the notice New York requires, "This price was set by an algorithm using your personal data", and Connecticut’s from July 2027, on shops, delivery apps, tickets and travel.
+- Reads the notice EU law requires too, that a price was personalized by an automated decision, in English, German, French, Spanish, Italian and Dutch.
+- Looks inside checkout frames and pop-ups, where shops often put it.
 - Puts one line right under the price it is about, and says where the shop put its own: in small print, further down, or out of sight.
 - On a checkout pop-up with no price nearby, shows a small banner with a button that takes you to the shop’s notice.
 - Tells you in the popup what it found on this page, and turns off for any site with one press.
-- Keeps a list of the sites that said they priced you with your data, in your browser.
-- If you turn it on: on Amazon and Walmart, loads the product again without your cookies and shows the signed-out price when it differs by at least a dollar and 2%.
+- Keeps a list of the sites that said they set a price for you, in your browser.
+- If you turn it on: on Amazon and Walmart, loads the product again without your cookies and shows the signed-out price when it differs by at least a dollar and 2%. It compares prices in US dollars.
 
 A different signed-out price has ordinary causes too, like your delivery address or a member price, so Your Price shows what each page said and leaves the judgment to you. It has no account, no analytics and no server. The signed-out check is the only request it makes, and it carries no cookies and nothing from your page. Nothing about you leaves your browser.
 
@@ -32,8 +34,9 @@ shop's own notice, and, if they turn it on, from the price a signed-out visitor 
 
 ## Permission justifications
 
-- **Content script on https sites (top frame only)**: the notice New York requires can appear on
-  any shop, delivery app, rideshare or ticket site, at any address, so no shorter list would do.
+- **Content script on https sites, frames included**: the notice New York and the EU require can
+  appear on any shop, delivery app, rideshare or ticket site, at any address, and in a checkout's
+  frame from another address, so no shorter list would do. Frames too small to read are left alone.
   Sites that set no prices this way (mail, search, chat, social, documents, .gov) are excluded in
   the manifest. The script reads the page's text to find
   it and adds one line under the price. It makes no network requests.

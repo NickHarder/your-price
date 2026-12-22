@@ -34,7 +34,9 @@ function isPlacement(value: unknown): value is Placement {
 
 /** Whether a value is one of the wordings. */
 function isWording(value: unknown): value is Wording {
-  return value === "new-york" || value === "connecticut" || value === "similar";
+  return (
+    value === "new-york" || value === "connecticut" || value === "similar" || value === "automated"
+  );
 }
 
 /** Read one stored record, or null when it isn't one. */
