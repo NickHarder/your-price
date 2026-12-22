@@ -9,6 +9,7 @@ import {
   checkLine,
   lastCheckText,
   noticeLine,
+  pageView,
   siteLine,
   sitesSummary,
 } from "../src/line-view.ts";
@@ -28,7 +29,7 @@ describe("the line under a price", () => {
 
   it("says a hidden notice was out of sight", () => {
     expect(noticeLine("similar", "hidden").detail).toBe(
-      "The shop's notice was out of sight until you hovered or opened it.",
+      "The shop's own notice is on this page, out of sight.",
     );
   });
 
@@ -80,18 +81,33 @@ describe("the popup's words", () => {
   });
 
   it("sums up the list", () => {
-    expect(sitesSummary(0)).toBe(
-      "No site has shown the notice yet. Shops show it to New York shoppers.",
-    );
+    expect(sitesSummary(0)).toBe("None yet. Shops mostly show the notice to New York shoppers.");
     expect(sitesSummary(1)).toBe("1 site said it priced you with your data.");
     expect(sitesSummary(4)).toBe("4 sites said they priced you with your data.");
+  });
+
+  it("says what the page in front holds, and names its site on the switch", () => {
+    expect(
+      pageView({ host: "www.example-eats.com", siteOff: false, notice: "small-print" }),
+    ).toEqual({
+      text: "This page says it priced you with your data, in small print.",
+      site: { label: "On example-eats.com", isOn: true },
+    });
+    expect(pageView({ host: "a.test", siteOff: false, notice: null }).text).toBe(
+      "No pricing notice on this page.",
+    );
+    expect(pageView({ host: "a.test", siteOff: true, notice: null })).toEqual({
+      text: "Off on this site.",
+      site: { label: "On a.test", isOn: false },
+    });
+    expect(pageView(null).site).toBeNull();
   });
 
   it("never shouts", () => {
     const sentences = [
       bannerText("new-york"),
       sitesSummary(0),
-      lastCheckText("target", "failed"),
+      lastCheckText("walmart", "failed"),
       noticeLine("new-york", "elsewhere").detail ?? "",
     ];
     for (const sentence of sentences) {

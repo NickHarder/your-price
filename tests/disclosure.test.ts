@@ -74,6 +74,66 @@ describe("pricing notices", () => {
     expect(foldText("  It’s “HERE”\n now ")).toBe('it\'s "here" now');
   });
 
+  it("finds the notice at the end of a shop's long statement", () => {
+    const statement = `New York law requires that we make the following disclosure because we use information such as your delivery address: ${"to calculate distance and fees, and your past orders and favorite stores to provide personalized promotions; ".repeat(3)}this price was set by an algorithm using your personal data.`;
+    expect(statement.length).toBeGreaterThan(300);
+    expect(findDisclosure(statement)?.wording).toBe("new-york");
+  });
+
+  it("finds the notice that ends a shop's long statement about its prices", () => {
+    const statement = `New York law requires this notice. ${"Our prices can differ in randomized tests, and your delivery address sets fees. ".repeat(5)}Because of this, this price was set by an algorithm using your personal data.`;
+    expect(statement.length).toBeGreaterThan(300);
+    expect(findDisclosure(statement)?.wording).toBe("new-york");
+  });
+
+  it("finds the notice as a sentence of its own in long small print", () => {
+    const smallPrint = `${"Fees vary by distance and demand. ".repeat(12)}THIS PRICE WAS SET BY AN ALGORITHM USING YOUR PERSONAL DATA. Terms apply.`;
+    expect(smallPrint.length).toBeGreaterThan(300);
+    expect(findDisclosure(smallPrint)?.wording).toBe("new-york");
+  });
+
+  it("finds the shop's own notice when the shop puts it in quotation marks", () => {
+    expect(
+      findDisclosure(
+        "New York requires us to say: “This price was set by an algorithm using your personal data.”",
+      )?.wording,
+    ).toBe("new-york");
+  });
+
+  it("finds a notice about several prices", () => {
+    expect(findDisclosure("These prices were set using your personal data.")?.wording).toBe(
+      "similar",
+    );
+  });
+
+  it("ignores a question or a condition about the wording", () => {
+    for (const words of [
+      "If this price was set by an algorithm using your personal data, you will see a label.",
+      "How do I know whether this price was set by an algorithm using your personal data?",
+      "We never say this price was set by an algorithm using your personal data.",
+      "Is the price is set using your personal data?",
+    ]) {
+      expect(findDisclosure(words), words).toBeNull();
+    }
+  });
+
+  it("ignores the wording in quotation marks with the full stop inside them", () => {
+    expect(
+      findDisclosure(
+        "“This price was set by an algorithm using your personal data.” is the wording",
+      ),
+    ).toBeNull();
+  });
+
+  it("reads a product as a product when its name holds a policy word", () => {
+    expect(isPolicyPath("/ip/Hamburger-Helper-Cheeseburger/10450114")).toBe(false);
+    expect(isPolicyPath("/books/self-help-classics")).toBe(false);
+    expect(isPolicyPath("/ip/Air-Conditioners/1")).toBe(false);
+    expect(isPolicyPath("/store/pricing-policy")).toBe(false);
+    expect(isPolicyPath("/terms-of-use.html")).toBe(true);
+    expect(isPolicyPath("/en-us/help-center/")).toBe(true);
+  });
+
   it("knows policy pages", () => {
     expect(isPolicyPath("/legal/privacy-policy")).toBe(true);
     expect(isPolicyPath("/help/article/123")).toBe(true);

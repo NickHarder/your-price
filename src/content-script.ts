@@ -1,38 +1,32 @@
 /**
- * The content script, in the top frame of every page. It does two things, each behind its own
- * switch:
+ * The content script, in the top frame of every page the manifest names. It does two things, each
+ * behind its own switch, and neither on a site turned off:
  *
  * 1. It looks for a pricing notice ("This price was set by an algorithm using your personal
  *    data"), puts one line under the price it is about, or a banner when no price is near, and
  *    adds the site to the local list the popup shows. It watches what the page adds later, since
  *    checkout screens often draw the notice late.
- * 2. On Amazon, Walmart and Target product pages, when the signed-out check is on, it asks the
- *    service worker to load the same page without cookies, reads the price there the same way it
- *    reads yours, and says so under the price when they differ.
+ * 2. On Amazon and Walmart product pages, when the signed-out check is on, it compares your price
+ *    with the one a signed-out visitor sees (`signed-out-check.ts`) and says so under the price.
  *
  * It reads the page, adds its own lines in shadow roots, and sends nothing anywhere itself.
  */
-import { type Comparison, comparePrices } from "./comparison.ts";
 import { isPolicyPath } from "./disclosure.ts";
+import { bannerText, checkLine, noticeLine } from "./line-view.ts";
+import type { NoticeSeen, PageRequest, PageStatus, WhyRequest } from "./messages.ts";
+import { buttonOf, drawBanner, drawLine, removeOwn } from "./own-lines.ts";
+import { type FoundNotice, findNotice, isVisible, OWN_TAG_PREFIX } from "./page-scan.ts";
+import { shopOfHost } from "./product-page.ts";
 import {
-  bannerText,
-  type CheckOutcome,
-  checkLine,
-  type LineView,
-  noticeLine,
-} from "./line-view.ts";
-import type { SignedOutReply, SignedOutRequest } from "./messages.ts";
-import { blockOf, type FoundNotice, findNotice, isVisible, OWN_TAG_PREFIX } from "./page-scan.ts";
-import { priceAnchorOf, readProductPage } from "./product-page.ts";
-import { HIDDEN_HOSTS_KEY, LAST_CHECK_KEY, signedOutCacheKey } from "./session-keys.ts";
-import { CHECK_KEY, checkOnFrom, NOTICES_KEY, noticesOnFrom } from "./settings.ts";
-import { SITES_KEY, sitesAfter, sitesFrom } from "./sites.ts";
-
-/** The line's own element name, so the page's styles never reach inside it. */
-const LINE_TAG = `${OWN_TAG_PREFIX.toLowerCase()}line`;
-
-/** The banner's own element name. */
-const BANNER_TAG = `${OWN_TAG_PREFIX.toLowerCase()}banner`;
+  CHECK_KEY,
+  checkOnFrom,
+  NOTICES_KEY,
+  noticesOnFrom,
+  OFF_SITES_KEY,
+  offSitesAfter,
+  offSitesFrom,
+} from "./settings.ts";
+import { checkSignedOut } from "./signed-out-check.ts";
 
 /** How long to wait after the page settles before reading it: prices are often drawn late. */
 const SETTLE_MILLISECONDS = 600;
@@ -40,114 +34,39 @@ const SETTLE_MILLISECONDS = 600;
 /** How long to wait after the page adds something before reading what it added. */
 const MUTATION_QUIET_MILLISECONDS = 500;
 
-/** How long to wait between the two signed-out loads that confirm a difference. */
-const CONFIRM_DELAY_MILLISECONDS = 3000;
-
-/** How long a signed-out result is kept before a product is checked again. */
-const CHECK_KEPT_MILLISECONDS = 30 * 60 * 1000;
+/** The longest to wait on a page that never stops changing. */
+const MUTATION_LONGEST_MILLISECONDS = 2000;
 
 /** How often to look whether the address changed, on shops that change product without a load. */
 const ADDRESS_CHECK_MILLISECONDS = 1000;
 
-/** Where "Why prices differ" leads. */
-const WHY_ADDRESS = chrome.runtime.getURL("welcome.html#why-prices-differ");
-
-/**
- * The look of the line and the banner, in the family's tokens, Your Price's crimson its accent.
- * Light only: they sit on the shop's own page, which stays white when the computer is in dark mode.
- */
-const OWN_STYLE = `
-:host { all: initial; }
-:host(${LINE_TAG}) { display: block; margin: 6px 0 10px; }
-.line, .banner {
-  --ink: #1f2430; --muted: #5b5f6b; --accent: #a1122e; --wash: #fcedef;
-  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted);
-}
-.line { display: flex; gap: 4px 8px; align-items: baseline; flex-wrap: wrap; }
-.line.loud {
-  color: var(--ink); background: var(--wash); border-left: 3px solid var(--accent);
-  padding: 8px 10px; border-radius: 4px; max-width: 34rem;
-}
-.mark { font-weight: 700; color: var(--accent); letter-spacing: 0.02em; white-space: nowrap; }
-.loud .headline { font-weight: 700; color: var(--ink); }
-.actions { display: flex; gap: 12px; flex-basis: 100%; }
-.quiet .actions { flex-basis: auto; }
-a, button.link {
-  font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer;
-  text-decoration: underline; text-underline-offset: 2px;
-}
-a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
-.banner {
-  position: fixed; inset: 12px 12px auto auto; z-index: 2147483647; max-width: 26rem;
-  display: flex; gap: 12px; align-items: center;
-  color: var(--ink); background: #ffffff; border: 1px solid #e4ded1; border-left: 4px solid var(--accent);
-  border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 24px rgb(31 36 48 / 0.18);
-}
-.banner p { margin: 0; flex: 1 1 auto; min-width: 0; }
-button.solid {
-  font: inherit; font-weight: 600; color: #ffffff; background: var(--accent); border: 0;
-  border-radius: 1rem; padding: 4px 12px; cursor: pointer; white-space: nowrap;
-}
-button.close {
-  font: 18px/1 system-ui, sans-serif; color: var(--muted); background: none; border: 0;
-  padding: 2px 6px; cursor: pointer;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .banner { animation: drop-in 180ms ease-out; }
-  @keyframes drop-in { from { transform: translateY(-8px); opacity: 0; } }
-}
-`;
+/** How many times to put a line back that the page took away, so the two never fight. */
+const MOST_REDRAWS = 5;
 
 /** The outline put round the shop's own notice when "Show me" is pressed. */
 const SHOWN_OUTLINE = "3px solid #a1122e";
 
-/** Whether this page's lines were hidden for the session with "Hide here". */
-let hiddenHere = false;
+/** How long that outline stays. */
+const OUTLINE_MILLISECONDS = 6000;
 
-/** The notice already handled on this page, so it is drawn and counted once. */
-let handledNotice: Element | null = null;
+/** The switches, as this page last read them. */
+let switches = { notices: false, check: false, siteOff: false };
 
-/** Make one element of the line or banner, with its text. */
-function elementOf<TagName extends keyof HTMLElementTagNameMap>(
-  tagName: TagName,
-  className: string,
-  text: string,
-): HTMLElementTagNameMap[TagName] {
-  const element = document.createElement(tagName);
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
+/** The notice on this page, what was drawn for it, and how often it was put back. */
+let shown: { notice: FoundNotice; drawn: HTMLElement | null; redraws: number } | null = null;
 
-/** A shadow host with the family's style in it. */
-function shadowHostOf(tagName: string): { host: HTMLElement; shadow: ShadowRoot } {
-  const host = document.createElement(tagName);
-  const shadow = host.attachShadow({ mode: "open" });
-  const style = document.createElement("style");
-  style.textContent = OWN_STYLE;
-  shadow.append(style);
-  return { host, shadow };
-}
+/** Whether the banner was closed on this page: a page that draws its notice again won't reopen it. */
+let bannerClosed = false;
 
-/** Remove every line and banner of one kind from the page. */
-function removeOwn(kind: string): void {
-  for (const element of document.querySelectorAll(`[data-your-price="${kind}"]`)) {
-    element.remove();
-  }
-}
+/** Whether this page was added to the list of sites; a page counts once. */
+let counted = false;
 
-/** Hide every line on this site for the rest of the browser session. */
-function hideHere(): void {
-  hiddenHere = true;
-  removeOwn("notice");
-  removeOwn("check");
-  removeOwn("banner");
-  void storedSession(HIDDEN_HOSTS_KEY).then((stored) => {
-    const hosts = Array.isArray(stored) ? stored.filter((host) => typeof host === "string") : [];
-    return chrome.storage.session.set({
-      [HIDDEN_HOSTS_KEY]: [...new Set([...hosts, location.host])],
-    });
-  });
+/** Tells when a notice that is out of sight comes into view. */
+let sightWatcher: IntersectionObserver | null = null;
+
+/** Log a failure rather than break the page. */
+function logged(what: string): (error: unknown) => void {
+  return (error) => console.error(`Your Price could not ${what}:`, error);
 }
 
 /** Scroll to the shop's own notice and outline it. */
@@ -155,337 +74,345 @@ function showShopNotice(notice: Element): void {
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   notice.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
   if (notice instanceof HTMLElement) {
-    notice.style.outline = SHOWN_OUTLINE;
-    notice.style.outlineOffset = "3px";
-  }
-}
-
-/**
- * Draw a line after an anchor.
- *
- * @param kind - "notice" or "check": one of each per page.
- * @param view - The line's words.
- * @param anchor - The element it follows.
- * @param actions - Links or buttons after the words.
- */
-function drawLine(
-  kind: "notice" | "check",
-  view: LineView,
-  anchor: Element,
-  actions: readonly HTMLElement[],
-): void {
-  removeOwn(kind);
-  const { host, shadow } = shadowHostOf(LINE_TAG);
-  host.dataset.yourPrice = kind;
-  const line = elementOf("div", `line ${view.tone}`, "");
-  line.setAttribute("role", "note");
-  line.setAttribute("aria-label", "Your Price");
-  // Spaces between the parts, so a screen reader and a copy read words, not "Your PriceThis".
-  line.append(
-    elementOf("span", "mark", "Your Price"),
-    " ",
-    elementOf("span", "headline", view.headline),
-  );
-  if (view.detail !== null) {
-    line.append(" ", elementOf("span", "detail", view.detail));
-  }
-  const hide = elementOf("button", "link", "Hide here");
-  hide.type = "button";
-  hide.setAttribute("aria-label", "Hide Your Price on this site until you restart the browser");
-  hide.addEventListener("click", hideHere);
-  const actionRow = elementOf("span", "actions", "");
-  for (const action of [...actions, hide]) {
-    actionRow.append(action, " ");
-  }
-  line.append(" ", actionRow);
-  shadow.append(line);
-  // A line that follows another of ours goes after it, so the notice and the check stack.
-  let after: Element = blockOf(anchor);
-  while (after.nextElementSibling?.tagName === LINE_TAG.toUpperCase()) {
-    after = after.nextElementSibling;
-  }
-  after.after(host);
-}
-
-/** Draw the banner, for a notice with no price near it. */
-function drawBanner(found: FoundNotice): void {
-  removeOwn("banner");
-  const { host, shadow } = shadowHostOf(BANNER_TAG);
-  host.dataset.yourPrice = "banner";
-  const banner = elementOf("div", "banner", "");
-  banner.setAttribute("role", "region");
-  banner.setAttribute("aria-label", "Your Price");
-  banner.append(
-    elementOf("span", "mark", "Your Price"),
-    elementOf("p", "", bannerText(found.match.wording)),
-  );
-  if (found.placement !== "hidden") {
-    const show = elementOf("button", "solid", "Show me");
-    show.type = "button";
-    show.addEventListener("click", () => showShopNotice(found.element));
-    banner.append(show);
-  }
-  const close = elementOf("button", "close", "×");
-  close.type = "button";
-  close.setAttribute("aria-label", "Close Your Price's banner");
-  const closeBanner = (): void => {
-    host.remove();
-    document.removeEventListener("keydown", closeOnEscape, true);
-  };
-  const closeOnEscape = (event: KeyboardEvent): void => {
-    if (event.key === "Escape" && host.isConnected) {
-      closeBanner();
+    const { outline, outlineOffset } = notice.style;
+    if (outline !== SHOWN_OUTLINE) {
+      notice.style.outline = SHOWN_OUTLINE;
+      notice.style.outlineOffset = "3px";
+      setTimeout(() => {
+        notice.style.outline = outline;
+        notice.style.outlineOffset = outlineOffset;
+      }, OUTLINE_MILLISECONDS);
     }
-  };
-  close.addEventListener("click", closeBanner);
-  document.addEventListener("keydown", closeOnEscape, true);
-  banner.append(close);
-  shadow.append(banner);
-  document.documentElement.append(host);
-}
-
-/** Read one key of session storage, or undefined when the extension can't reach it yet. */
-async function storedSession(key: string): Promise<unknown> {
-  try {
-    return (await chrome.storage.session.get(key))[key];
-  } catch {
-    return undefined;
   }
 }
 
-/** Show a notice the page holds, and add the site to the list. */
-async function handleNotice(found: FoundNotice): Promise<void> {
-  if (found.element === handledNotice || hiddenHere) {
+/** Take away what is drawn for the notice. */
+function clearNotice(): void {
+  removeOwn("notice");
+  removeOwn("banner");
+  sightWatcher?.disconnect();
+  shown = null;
+}
+
+/** Turn this site off or on. In a private window it lasts as long as the page, and isn't kept. */
+async function turnSite(isOff: boolean): Promise<void> {
+  if (chrome.extension.inIncognitoContext) {
+    applySwitches({ ...switches, siteOff: isOff });
     return;
   }
-  handledNotice = found.element;
-  const { wording } = found.match;
-  if (found.price !== null) {
-    const actions: HTMLElement[] = [];
-    if (found.placement === "elsewhere" || found.placement === "small-print") {
-      const show = elementOf("button", "link", "Show the shop's notice");
-      show.type = "button";
-      show.addEventListener("click", () => showShopNotice(found.element));
-      actions.push(show);
-    }
-    drawLine("notice", noticeLine(wording, found.placement), found.price, actions);
-  } else {
-    drawBanner(found);
-  }
-  const stored = await chrome.storage.local.get(SITES_KEY);
+  const stored = await chrome.storage.local.get(OFF_SITES_KEY);
   await chrome.storage.local.set({
-    [SITES_KEY]: sitesAfter(sitesFrom(stored[SITES_KEY]), {
-      host: location.host,
-      wording,
-      placement: found.placement,
-      at: Date.now(),
-    }),
+    [OFF_SITES_KEY]: offSitesAfter(offSitesFrom(stored[OFF_SITES_KEY]), location.host, isOff),
+  });
+  await readSwitches();
+}
+
+/** "Turn off here", with an undo left in the line's place. */
+function turnOffButton(price: Element): HTMLButtonElement {
+  return buttonOf("link", "Turn off here", () => {
+    turnSite(true)
+      .then(() => {
+        const undo = buttonOf("link", "Undo", () => {
+          turnSite(false).catch(logged("turn this site on"));
+        });
+        const view = { tone: "quiet", headline: "Off on this site.", detail: null } as const;
+        drawLine("off", view, price, [undo]);
+        undo.focus();
+      })
+      .catch(logged("turn this site off"));
   });
 }
 
-/** Look for a notice under a root and handle it. */
-function lookUnder(root: Element): void {
-  const found = findNotice(root);
-  if (found !== null) {
-    handleNotice(found).catch((error: unknown) => {
-      console.error("Your Price could not show the notice:", error);
-    });
+/** Draw the line or banner for a notice, or nothing while it is out of sight with no price near. */
+function drawNotice(found: FoundNotice): HTMLElement | null {
+  const showIt = (): void => showShopNotice(found.element);
+  if (found.price === null) {
+    return found.placement === "hidden" || bannerClosed
+      ? null
+      : drawBanner(bannerText(found.match.wording), found.element, showIt, () => {
+          bannerClosed = true;
+        });
+  }
+  const canShow = found.placement === "elsewhere" || found.placement === "small-print";
+  return drawLine("notice", noticeLine(found.match.wording, found.placement), found.price, [
+    ...(canShow ? [buttonOf("link", "Show the shop's notice", showIt)] : []),
+    turnOffButton(found.price),
+  ]);
+}
+
+/** Ask the service worker to add the site to the list the popup shows, once a page. */
+function countSite(found: FoundNotice): void {
+  if (counted) {
+    return;
+  }
+  counted = true;
+  const seen: NoticeSeen = {
+    type: "notice-seen",
+    wording: found.match.wording,
+    placement: found.placement,
+  };
+  chrome.runtime.sendMessage(seen).catch(logged("add this site to the list"));
+}
+
+/** Show a notice the page holds. */
+function showNotice(found: FoundNotice, redraws = 0): void {
+  clearNotice();
+  const drawn = drawNotice(found);
+  shown = { notice: found, drawn, redraws };
+  if (drawn !== null) {
+    countSite(found);
+    return;
+  }
+  // A page can carry a notice it hasn't given: say nothing until it is on screen.
+  sightWatcher = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting) && isVisible(found.element)) {
+      lookUnder([found.element]);
+    }
+  });
+  sightWatcher.observe(found.element);
+}
+
+/** Look for a notice under some elements, and show the first one that tells more than what is shown. */
+function lookUnder(roots: readonly Element[]): void {
+  if (!switches.notices || switches.siteOff || isPolicyPath(location.pathname)) {
+    return;
+  }
+  // A line stays while its notice does; only a banner or a hidden notice can be bettered.
+  if (shown?.notice.price != null && shown.notice.placement !== "hidden") {
+    return;
+  }
+  for (const root of roots) {
+    const found = findNotice(root);
+    if (found === null) {
+      continue;
+    }
+    const tellsMore =
+      shown === null ||
+      (shown.drawn === null && found.placement !== "hidden") ||
+      (shown.notice.price === null && found.price !== null);
+    if (tellsMore) {
+      showNotice(found);
+      return;
+    }
   }
 }
 
-/** Watch what the page adds, and look in it once the page is quiet. */
-function watchAdditions(): void {
-  const added = new Set<Element>();
+/** Keep the line true to the page: gone with its notice, back when only the line was taken. */
+function keepShown(): void {
+  if (shown === null) {
+    return;
+  }
+  const { notice, drawn, redraws } = shown;
+  if (!notice.element.isConnected) {
+    clearNotice();
+    return;
+  }
+  const priceGone = notice.price !== null && !notice.price.isConnected;
+  const lineGone = notice.price !== null && drawn?.isConnected === false;
+  if ((priceGone || lineGone) && redraws < MOST_REDRAWS) {
+    const again = findNotice(notice.element);
+    if (again === null) {
+      clearNotice();
+    } else {
+      showNotice(again, redraws + 1);
+    }
+  }
+}
+
+/** Watch what the page adds, and look in it once the page is quiet, or has been busy a while. */
+function watchPage(): void {
+  const changed = new Set<Element>();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const observer = new MutationObserver((records) => {
-    for (const record of records) {
-      if (record.type === "attributes" && record.target instanceof Element) {
-        added.add(record.target);
+  let waitingSince = 0;
+  const readChanges = (): void => {
+    timer = undefined;
+    const roots = [...changed].filter((element) => element.isConnected);
+    const insideAnother = (element: Element): boolean => {
+      for (let node = element.parentElement; node !== null; node = node.parentElement) {
+        if (changed.has(node)) {
+          return true;
+        }
       }
+      return false;
+    };
+    const outermost = roots.filter((root) => !insideAnother(root));
+    changed.clear();
+    keepShown();
+    lookUnder(outermost);
+  };
+  new MutationObserver((records) => {
+    if (!switches.notices || switches.siteOff) {
+      return;
+    }
+    const sizeBefore = changed.size;
+    let removed = false;
+    for (const record of records) {
+      if (record.type !== "childList") {
+        // New words in a text node, or a tooltip's.
+        const target =
+          record.target instanceof Element ? record.target : record.target.parentElement;
+        if (target !== null) {
+          changed.add(target);
+        }
+        continue;
+      }
+      removed ||= record.removedNodes.length > 0;
       for (const node of record.addedNodes) {
         const element = node instanceof Element ? node : node.parentElement;
         if (element !== null && !element.tagName.startsWith(OWN_TAG_PREFIX)) {
-          added.add(element);
+          changed.add(element);
         }
       }
     }
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const roots = [...added].filter((element) => element.isConnected);
-      added.clear();
-      for (const root of roots) {
-        if (!roots.some((other) => other !== root && other.contains(root))) {
-          lookUnder(root);
-        }
-      }
-    }, MUTATION_QUIET_MILLISECONDS);
-  });
-  observer.observe(document.body, {
+    if (changed.size === sizeBefore && !(removed && shown !== null)) {
+      return;
+    }
+    const now = Date.now();
+    if (timer === undefined) {
+      waitingSince = now;
+    } else {
+      clearTimeout(timer);
+    }
+    const longestLeft = MUTATION_LONGEST_MILLISECONDS - (now - waitingSince);
+    timer = setTimeout(
+      readChanges,
+      Math.max(0, Math.min(MUTATION_QUIET_MILLISECONDS, longestLeft)),
+    );
+    // The whole document, since some shops swap the body itself when they change page.
+  }).observe(document.documentElement, {
     childList: true,
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["title", "aria-label", "open", "hidden", "class", "style"],
+    attributeFilter: ["title", "aria-label", "data-tooltip", "data-tip"],
   });
 }
 
-/** Ask the service worker for the signed-out copy of a product page. */
-async function signedOutPage(address: string): Promise<SignedOutReply> {
-  const request: SignedOutRequest = { type: "signed-out-page", address };
-  try {
-    return (await chrome.runtime.sendMessage(request)) as SignedOutReply;
-  } catch {
-    return { ok: false, reason: "failed" };
-  }
-}
-
-/** The price on a signed-out copy of this product page, or why there is none. */
-async function signedOutCents(
-  address: string,
-  productId: string,
-): Promise<{ cents: number } | { outcome: CheckOutcome }> {
-  const reply = await signedOutPage(address);
-  if (!reply.ok) {
-    return { outcome: reply.reason === "unreadable" ? "unreadable" : "failed" };
-  }
-  const page = new DOMParser().parseFromString(reply.html, "text/html");
-  const reading = readProductPage(page, address);
-  if (reading === null || reading.productId !== productId || reading.priceCents === null) {
-    return { outcome: "unreadable" };
-  }
-  return { cents: reading.priceCents };
-}
-
-/** Wait a while. */
-function pause(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-/** How a comparison is told in the popup's "last check" line. */
-function outcomeOf(comparison: Comparison): CheckOutcome {
-  switch (comparison.kind) {
-    case "same":
-      return "same";
-    case "close":
-      return "close";
-    case "different":
-      return "different";
-    default:
-      return "unreadable";
-  }
-}
-
-/** Check this product page's price signed out, and draw the line. */
-async function checkSignedOut(): Promise<void> {
-  const reading = readProductPage(document, location.href);
-  if (reading === null) {
+/** Compare this page's price with the signed-out one, once the page is in front, and say so. */
+async function checkThisPage(): Promise<void> {
+  if (!switches.check || switches.siteOff || shopOfHost(location.hostname) === null) {
     return;
   }
-  const anchor = priceAnchorOf(document, reading.shop);
-  if (anchor === null || !isVisible(anchor)) {
+  if (document.hidden) {
+    document.addEventListener("visibilitychange", startCheck, { once: true });
     return;
   }
-  const cacheKey = signedOutCacheKey(reading.shop, reading.productId);
-  const cached = (await storedSession(cacheKey)) as
-    | { at: number; yourCents: number | null; comparison: Comparison }
-    | undefined;
-  let comparison: Comparison;
-  if (
-    cached !== undefined &&
-    Date.now() - cached.at < CHECK_KEPT_MILLISECONDS &&
-    cached.yourCents === reading.priceCents
-  ) {
-    comparison = cached.comparison;
-  } else {
-    const first = await signedOutCents(reading.address, reading.productId);
-    if ("outcome" in first) {
-      await rememberCheck(reading.shop, first.outcome);
-      return;
-    }
-    comparison = comparePrices(reading.priceCents, [first.cents]);
-    if (comparison.kind === "confirm") {
-      await pause(CONFIRM_DELAY_MILLISECONDS);
-      const second = await signedOutCents(reading.address, reading.productId);
-      comparison = comparePrices(reading.priceCents, [
-        first.cents,
-        "cents" in second ? second.cents : null,
-      ]);
-    }
-    await chrome.storage.session
-      .set({ [cacheKey]: { at: Date.now(), yourCents: reading.priceCents, comparison } })
-      .catch(() => undefined);
-    await rememberCheck(reading.shop, outcomeOf(comparison));
-  }
-  const view = checkLine(comparison);
-  if (view === null || hiddenHere) {
+  const result = await checkSignedOut();
+  const view = result === null ? null : checkLine(result.comparison);
+  if (result === null || view === null || !switches.check || switches.siteOff) {
     return;
   }
-  const why = elementOf("a", "", "Why prices differ");
-  why.href = WHY_ADDRESS;
-  why.target = "_blank";
-  why.rel = "noopener";
-  drawLine("check", view, anchor, view.tone === "loud" ? [why] : []);
+  const why = buttonOf("link", "Why prices differ", () => {
+    void chrome.runtime.sendMessage({ type: "open-why" } satisfies WhyRequest);
+  });
+  drawLine("check", view, result.price, [
+    ...(view.tone === "loud" ? [why] : []),
+    turnOffButton(result.price),
+  ]);
 }
 
-/** Keep how the last signed-out check went, for the popup. */
-async function rememberCheck(shop: string, outcome: CheckOutcome): Promise<void> {
-  await chrome.storage.session
-    .set({ [LAST_CHECK_KEY]: { shop, outcome, at: Date.now() } })
-    .catch(() => undefined);
+/** Start the signed-out check, logging a failure. */
+function startCheck(): void {
+  checkThisPage().catch(logged("check the signed-out price"));
 }
 
-/** Read the switches and do what they allow on this page. */
-async function readThisPage(): Promise<void> {
-  const stored = await chrome.storage.local.get([NOTICES_KEY, CHECK_KEY]);
-  const hiddenHosts = await storedSession(HIDDEN_HOSTS_KEY);
-  hiddenHere = Array.isArray(hiddenHosts) && hiddenHosts.includes(location.host);
-  if (hiddenHere) {
-    return;
-  }
-  if (noticesOnFrom(stored[NOTICES_KEY]) && !isPolicyPath(location.pathname)) {
-    lookUnder(document.body);
-    watchAdditions();
-  }
-  if (checkOnFrom(stored[CHECK_KEY])) {
-    await checkSignedOut();
-  }
-}
-
-/** Check the signed-out price again when a shop changes product without loading a page. */
+/** Check again when a shop changes product without loading a page. */
 function followAddressChanges(): void {
   let lastAddress = location.href;
   setInterval(() => {
-    if (location.href === lastAddress) {
-      return;
+    if (location.href !== lastAddress) {
+      lastAddress = location.href;
+      removeOwn("check");
+      setTimeout(startCheck, SETTLE_MILLISECONDS);
     }
-    lastAddress = location.href;
-    removeOwn("check");
-    void chrome.storage.local.get(CHECK_KEY).then((stored) => {
-      if (checkOnFrom(stored[CHECK_KEY]) && !hiddenHere) {
-        setTimeout(() => {
-          checkSignedOut().catch((error: unknown) => {
-            console.error("Your Price could not check the signed-out price:", error);
-          });
-        }, SETTLE_MILLISECONDS);
-      }
-    });
   }, ADDRESS_CHECK_MILLISECONDS);
 }
 
-/** Read the page once it has settled, logging rather than breaking the page on failure. */
-function readSoon(): void {
-  setTimeout(() => {
-    readThisPage().catch((error: unknown) => {
-      console.error("Your Price could not read this page:", error);
-    });
-  }, SETTLE_MILLISECONDS);
+/** Take up new switches: draw what is now on, take away what is now off. */
+function applySwitches(next: typeof switches): void {
+  const before = switches;
+  switches = next;
+  const noticesOn = next.notices && !next.siteOff;
+  const checkOn = next.check && !next.siteOff;
+  if (!next.siteOff) {
+    removeOwn("off");
+  }
+  if (!noticesOn) {
+    clearNotice();
+  } else if (!before.notices || before.siteOff) {
+    lookUnder([document.body]);
+  }
+  if (!checkOn) {
+    removeOwn("check");
+  } else if (!before.check || before.siteOff) {
+    startCheck();
+  }
+}
+
+/** Read the switches from storage and take them up. */
+async function readSwitches(): Promise<void> {
+  const stored = await chrome.storage.local.get([NOTICES_KEY, CHECK_KEY, OFF_SITES_KEY]);
+  applySwitches({
+    notices: noticesOnFrom(stored[NOTICES_KEY]),
+    check: checkOnFrom(stored[CHECK_KEY]),
+    siteOff: offSitesFrom(stored[OFF_SITES_KEY]).includes(location.host),
+  });
+}
+
+/** Answer the popup: what this page holds, after turning the site off or on if it asks. */
+function answerPopup(): void {
+  chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
+    const request = message as Partial<PageRequest> | null;
+    if (request?.type !== "page-status") {
+      return false;
+    }
+    const answer = (): void => {
+      reply({
+        host: location.host,
+        siteOff: switches.siteOff,
+        notice: shown?.notice.placement ?? null,
+      } satisfies PageStatus);
+    };
+    if (request.turnSite === undefined) {
+      answer();
+      return false;
+    }
+    turnSite(request.turnSite === "off")
+      .catch(logged("change this site's switch"))
+      .finally(answer);
+    return true;
+  });
+}
+
+/** Start on this page. */
+function start(): void {
+  const takeUp = (): void => {
+    readSwitches().catch(logged("read its settings"));
+  };
+  takeUp();
+  watchPage();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (
+      area === "local" &&
+      [NOTICES_KEY, CHECK_KEY, OFF_SITES_KEY].some((key) => changes[key] !== undefined) &&
+      !chrome.extension.inIncognitoContext
+    ) {
+      takeUp();
+    }
+  });
+  if (shopOfHost(location.hostname) !== null) {
+    followAddressChanges();
+  }
 }
 
 if (document.body !== null) {
+  answerPopup();
+  const startSoon = (): void => {
+    setTimeout(start, SETTLE_MILLISECONDS);
+  };
   if (document.readyState === "complete") {
-    readSoon();
+    startSoon();
   } else {
-    window.addEventListener("load", readSoon, { once: true });
+    window.addEventListener("load", startSoon, { once: true });
   }
-  followAddressChanges();
 }

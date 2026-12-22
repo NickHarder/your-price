@@ -62,9 +62,37 @@ strong {
 a {
   color: var(--accent);
 }
-kbd {
-  font: inherit;
-  padding: 0 0.3rem;
+/* The sample line on the welcome page, as it looks on a shop's white page. */
+figure {
+  margin: 1.25rem 0;
+  padding: 1rem 1.25rem;
+  color: #1f2430;
+  background: #ffffff;
   border: 1px solid var(--hairline);
-  border-radius: 0.25rem;
+  border-radius: 8px;
+}
+.sample-price {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+.sample-line {
+  margin: 0.4rem 0 0.75rem;
+  padding: 8px 10px;
+  max-width: 34rem;
+  font-size: 13px;
+  line-height: 1.45;
+  background: #fcedef;
+  border-left: 3px solid #a1122e;
+  border-radius: 4px;
+}
+.sample-line b {
+  color: #a1122e;
+}
+.sample-line strong {
+  color: inherit;
+}
+figcaption {
+  font-size: 0.85rem;
+  color: #5b5f6b;
 }

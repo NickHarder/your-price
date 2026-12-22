@@ -7,6 +7,7 @@
  */
 import { type Comparison, dollarsOf } from "./comparison.ts";
 import type { Wording } from "./disclosure.ts";
+import type { PageStatus } from "./messages.ts";
 import type { Shop } from "./product-page.ts";
 import { type Placement, type SiteRecord, siteNameOf } from "./sites.ts";
 
@@ -30,7 +31,7 @@ const PLACEMENT_DETAILS: Readonly<Record<Placement, string>> = {
   "near-price": "The shop says so next to the price.",
   "small-print": "The shop says so in small print.",
   elsewhere: "The shop says so further down the page.",
-  hidden: "The shop's notice was out of sight until you hovered or opened it.",
+  hidden: "The shop's own notice is on this page, out of sight.",
 };
 
 /**
@@ -84,11 +85,10 @@ export function checkLine(comparison: Comparison): LineView | null {
 export const SHOP_NAMES: Readonly<Record<Shop, string>> = {
   amazon: "Amazon",
   walmart: "Walmart",
-  target: "Target",
 };
 
 /** How the last signed-out check went, as the popup keeps it. */
-export type CheckOutcome = "same" | "close" | "different" | "unreadable" | "failed";
+export type CheckOutcome = "same" | "close" | "different" | "unreadable" | "failed" | "seller";
 
 /**
  * The popup's sentence on the last signed-out check.
@@ -108,6 +108,8 @@ export function lastCheckText(shop: Shop, outcome: CheckOutcome): string {
       return `Last check, ${shopName}: a different price signed out.`;
     case "unreadable":
       return `Last check, ${shopName}: the signed-out page wasn't a product page, so nothing shown.`;
+    case "seller":
+      return `Last check, ${shopName}: this link picks one seller, so nothing compared.`;
     case "failed":
       return `Last check, ${shopName}: couldn't load the signed-out page.`;
   }
@@ -153,9 +155,44 @@ export function siteLine(site: SiteRecord): SiteLine {
  */
 export function sitesSummary(siteCount: number): string {
   if (siteCount === 0) {
-    return "No site has shown the notice yet. Shops show it to New York shoppers.";
+    return "None yet. Shops mostly show the notice to New York shoppers.";
   }
   return siteCount === 1
     ? "1 site said it priced you with your data."
     : `${siteCount} sites said they priced you with your data.`;
+}
+
+/** What the popup says of the page it was opened on. */
+export interface PageView {
+  readonly text: string;
+  /** The site's switch, or null where Your Price doesn't run. */
+  readonly site: { readonly label: string; readonly isOn: boolean } | null;
+}
+
+/** Where a notice is on the page the popup was opened on. */
+const PAGE_NOTICE: Readonly<Record<Placement, string>> = {
+  "near-price": "This page says it priced you with your data, next to the price.",
+  "small-print": "This page says it priced you with your data, in small print.",
+  elsewhere: "This page says it priced you with your data, away from the price.",
+  hidden: "This page holds a pricing notice, out of sight.",
+};
+
+/**
+ * The popup's words on the page it was opened on.
+ *
+ * @param status - What the page said, or null when Your Price doesn't run there.
+ * @returns The words and the site's switch.
+ */
+export function pageView(status: PageStatus | null): PageView {
+  if (status === null) {
+    return { text: "Nothing to read here. On a shop, reload the page.", site: null };
+  }
+  const site = { label: `On ${siteNameOf(status.host)}`, isOn: !status.siteOff };
+  if (status.siteOff) {
+    return { text: "Off on this site.", site };
+  }
+  return {
+    text: status.notice === null ? "No pricing notice on this page." : PAGE_NOTICE[status.notice],
+    site,
+  };
 }

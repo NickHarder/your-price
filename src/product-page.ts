@@ -7,10 +7,10 @@
  */
 
 /** The shops Your Price reads. */
-export type Shop = "amazon" | "walmart" | "target";
+export type Shop = "amazon" | "walmart";
 
 /** Every shop, in the order the popup and the store listing name them. */
-export const SHOPS: readonly Shop[] = ["amazon", "walmart", "target"];
+export const SHOPS: readonly Shop[] = ["amazon", "walmart"];
 
 /** What Your Price reads from one product page. */
 export interface ProductReading {
@@ -18,6 +18,8 @@ export interface ProductReading {
   readonly productId: string;
   readonly title: string;
   readonly priceCents: number | null;
+  /** Where the price was read: the price shown, or the page's structured data. */
+  readonly priceFrom: "page" | "data" | null;
   /** The page's address without its query or fragment, to link back from the popup. */
   readonly address: string;
 }
@@ -26,7 +28,6 @@ export interface ProductReading {
 const PRODUCT_ID_PATTERNS: Readonly<Record<Shop, RegExp>> = {
   amazon: /\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?:[/?]|$)/,
   walmart: /\/ip\/(?:[^/]+\/)?(\d{5,})(?:[/?]|$)/,
-  target: /\/A-(\d{5,})(?:[/?#]|$)/,
 };
 
 /** Where each shop writes its title and its price paid. */
@@ -43,10 +44,6 @@ const SHOP_SELECTORS: Readonly<Record<Shop, { readonly title: string; readonly p
     title: "h1#main-title, h1[itemprop='name']",
     price: "[itemprop='price']",
   },
-  target: {
-    title: "h1[data-test='product-title']",
-    price: "[data-test='product-price']",
-  },
 };
 
 /** Return the shop of a host, or null for a host Your Price does not read. */
@@ -58,9 +55,6 @@ export function shopOfHost(host: string): Shop | null {
   if (bareHost === "walmart.com") {
     return "walmart";
   }
-  if (bareHost === "target.com") {
-    return "target";
-  }
   return null;
 }
 
@@ -68,10 +62,13 @@ export function shopOfHost(host: string): Shop | null {
  * Read a price paid as cents from a shop's words: "$4.98", "Now $134.00", "current price $5".
  *
  * @param priceWords - The words around the price.
- * @returns Cents, or null when no dollar amount is there.
+ * @returns Cents, or null when no dollar amount is there, or a range of them is.
  */
 export function priceCentsOf(priceWords: string): number | null {
-  const priceMatch = /\$\s?(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d{1,2}))?/.exec(priceWords);
+  if (/\$\s?[\d.,]+\s*(?:-|–|—|to)\s*\$/.test(priceWords)) {
+    return null;
+  }
+  const priceMatch = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/.exec(priceWords);
   if (priceMatch?.[1] === undefined) {
     return null;
   }
@@ -83,6 +80,25 @@ export function priceCentsOf(priceWords: string): number | null {
 /** Fold an element's words: spaces folded, ends trimmed; "" when it is missing. */
 function wordsOf(element: Element | null): string {
   return (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Read the price an element shows. Amazon writes it whole in an offscreen copy, or leaves that
+ * empty and shows the dollars and cents in two parts.
+ */
+function shownPriceCentsOf(priceElement: Element | null): number | null {
+  if (priceElement === null) {
+    return null;
+  }
+  const content = priceElement.getAttribute("content");
+  const parts = priceElement.closest(".a-price");
+  const dollars = wordsOf(parts?.querySelector(".a-price-whole") ?? null).replace(/\D/g, "");
+  const cents = wordsOf(parts?.querySelector(".a-price-fraction") ?? null);
+  return (
+    (content ? priceCentsOf(`$${content}`) : null) ??
+    priceCentsOf(wordsOf(priceElement)) ??
+    (dollars === "" ? null : priceCentsOf(`$${dollars}.${cents || "00"}`))
+  );
 }
 
 /** A product in the page's structured data, the fields Your Price reads. */
@@ -181,6 +197,21 @@ export function readProductAddress(pageAddress: string): ProductAddress | null {
   };
 }
 
+/** The parts of a shop's address that pick one seller's offer, which the plain address wouldn't. */
+const SELLER_PARAMETERS = ["smid", "m", "selectedSellerId", "selectedOfferId", "sellerId"];
+
+/**
+ * Whether an address picks one seller's offer. The signed-out load leaves the query out, so it
+ * could show another seller's price, and the two can't be compared.
+ *
+ * @param pageAddress - A product page's address.
+ * @returns True when it names a seller.
+ */
+export function picksSeller(pageAddress: string): boolean {
+  const { searchParams } = new URL(pageAddress);
+  return SELLER_PARAMETERS.some((parameter) => searchParams.has(parameter));
+}
+
 /**
  * Read a product page.
  *
@@ -200,18 +231,14 @@ export function readProductPage(page: Document, pageAddress: string): ProductRea
   if (title === "") {
     return null;
   }
-  const priceElement = page.querySelector(selectors.price);
-  const priceFromContent = priceElement?.getAttribute("content");
-  const priceCents =
-    (priceFromContent ? priceCentsOf(`$${priceFromContent}`) : null) ??
-    priceCentsOf(wordsOf(priceElement)) ??
-    structured?.priceCents ??
-    null;
+  const shownCents = shownPriceCentsOf(page.querySelector(selectors.price));
+  const priceCents = shownCents ?? structured?.priceCents ?? null;
   return {
     shop,
     productId,
     title,
     priceCents,
+    priceFrom: shownCents !== null ? "page" : priceCents !== null ? "data" : null,
     address: product.address,
   };
 }

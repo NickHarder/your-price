@@ -61,12 +61,14 @@
         margin: 0.25rem 0;
       }
       .hint,
+      #page-text,
       #sites-summary,
       #last-check,
       .site-detail {
         color: var(--muted);
       }
       .hint,
+      #page-text,
       #last-check {
         font-size: 12px;
       }
@@ -79,6 +81,7 @@
       }
       button {
         font: inherit;
+        flex: none;
         padding: 0.3rem 0.75rem;
         border-radius: 1rem;
         border: 1px solid var(--accent);
@@ -98,6 +101,13 @@
         outline: 3px solid var(--ink);
         outline-offset: 2px;
       }
+      p:empty {
+        display: none;
+      }
+      #site-label {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
       ul {
         list-style: none;
         margin: 0;
@@ -111,6 +121,10 @@
       }
       .site-detail {
         display: block;
+      }
+      #show-all,
+      .forget-row {
+        margin-top: 8px;
       }
       .forget-row {
         display: flex;
@@ -126,6 +140,7 @@
         font-size: 12px;
       }
       footer a {
+        padding: 3px 0;
         color: var(--muted);
       }
       [hidden] {
@@ -144,25 +159,33 @@
           <span id="notices-label">Bring pricing notices to the price</span>
           <button type="button" role="switch" aria-checked="true" aria-labelledby="notices-label" aria-describedby="notices-hint" id="notices-switch">On</button>
         </div>
-        <p class="hint" id="notices-hint">On any site that says a price was set using your personal data.</p>
+        <p class="hint" id="notices-hint">When a site says it used your personal data.</p>
+      </section>
+      <section>
+        <p id="page-text" role="status"></p>
+        <div class="switch-row" id="site-row" hidden>
+          <span id="site-label"></span>
+          <button type="button" role="switch" aria-checked="true" aria-labelledby="site-label" id="site-switch">On</button>
+        </div>
       </section>
       <section>
         <div class="switch-row">
           <span id="check-label">Check the signed-out price</span>
           <button type="button" role="switch" aria-checked="false" aria-labelledby="check-label" aria-describedby="check-hint" id="check-switch">Off</button>
         </div>
-        <p class="hint" id="check-hint">Amazon, Walmart and Target. Loads the page once more, without your cookies.</p>
+        <p class="hint" id="check-hint">Amazon and Walmart, loaded without your cookies.</p>
         <p id="last-check" role="status"></p>
       </section>
       <section>
         <h2>Sites that priced you</h2>
         <p id="sites-summary"></p>
         <ul id="sites-list"></ul>
+        <button type="button" id="show-all" hidden></button>
         <div class="forget-row" id="forget-row" hidden>
           <button type="button" id="forget">Forget this list</button>
           <button type="button" id="forget-confirm" hidden>Yes, forget it</button>
         </div>
-        <p id="said" role="status"></p>
+        <p id="said" role="status" tabindex="-1"></p>
       </section>
     </main>
     <footer>

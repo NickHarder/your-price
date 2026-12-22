@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Your Price",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Moves the \"set using your personal data\" notice to the price and checks it signed out. Nothing about you leaves your browser.",
+  "minimum_chrome_version": "121",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -10,17 +11,40 @@
     "128": "icons/icon-128.png"
   },
   "permissions": ["storage"],
-  "optional_host_permissions": [
-    "https://www.amazon.com/*",
-    "https://www.walmart.com/*",
-    "https://www.target.com/*"
-  ],
+  "optional_host_permissions": ["https://www.amazon.com/*", "https://www.walmart.com/*"],
   "background": {
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
       "matches": ["https://*/*"],
+      "exclude_matches": [
+        "https://*.gov/*",
+        "https://*.wikipedia.org/*",
+        "https://bsky.app/*",
+        "https://chatgpt.com/*",
+        "https://claude.ai/*",
+        "https://docs.google.com/*",
+        "https://duckduckgo.com/*",
+        "https://gemini.google.com/*",
+        "https://github.com/*",
+        "https://mail.google.com/*",
+        "https://mail.proton.me/*",
+        "https://mail.yahoo.com/*",
+        "https://news.google.com/*",
+        "https://news.ycombinator.com/*",
+        "https://outlook.live.com/*",
+        "https://outlook.office.com/*",
+        "https://outlook.office365.com/*",
+        "https://twitter.com/*",
+        "https://www.bing.com/*",
+        "https://www.facebook.com/*",
+        "https://www.google.com/search*",
+        "https://www.linkedin.com/*",
+        "https://www.reddit.com/*",
+        "https://www.youtube.com/*",
+        "https://x.com/*"
+      ],
       "js": ["content-script.js"],
       "run_at": "document_idle",
       "all_frames": false

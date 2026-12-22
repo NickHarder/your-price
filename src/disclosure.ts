@@ -32,20 +32,50 @@ const EXACT_WORDINGS: readonly { readonly wording: Wording; readonly words: stri
  * person's own data, within one sentence.
  */
 const SIMILAR_WORDING =
-  /\b(?:this|the|your) price\b[^.!?]{0,40}?\b(?:was|is|has been)\s+(?:set|increased|raised|personali[sz]ed|determined|calculated|adjusted)\b[^.!?]{0,50}?\b(?:using|based on|with|from)\s+(?:your\s+)?personal\s+(?:data|information)\b/;
+  /\b(?:this|these|the|your|our) (?:prices?|fares?|rates?)\b[^.!?]{0,40}?\b(?:was|is|were|are|has been|have been)\s+(?:set|increased|raised|personali[sz]ed|determined|calculated|adjusted)\b[^.!?]{0,50}?\b(?:using|based on|with|from)\s+(?:your\s+)?personal\s+(?:data|information)\b/;
 
-/** Words that turn a notice into its opposite: "we never set your price using your personal data". */
-const NEGATION = /\b(?:not|never|no|don't|doesn't|won't|isn't|wasn't|without)\b/;
+/**
+ * Words that keep a sentence from being a notice: "we never set your price using your personal
+ * data", "if this price was set by an algorithm using your personal data, you'll see a label".
+ */
+const NOT_A_NOTICE =
+  /\b(?:not|never|no|don't|doesn't|won't|isn't|wasn't|without|if|whether|unless|when|may|might|could)\b/;
 
-/** A notice is a short line; a block longer than this is prose that talks about the law. */
+/**
+ * The shop speaking of its own duty: "New York law requires that we make the following
+ * disclosure". What follows is the notice, quoted or not, however long the block.
+ */
+const SHOP_DISCLOSES =
+  /\brequires (?:that )?(?:us|we)\b|\bwe (?:must|make|are required to|have to|are making)\b[^.!?]{0,40}\b(?:disclos\w+|notice|statement|tell you)/;
+
+/** The shop speaking for itself, in a long statement that ends in the notice. */
+const SHOP_SPEAKS = /\b(?:we|us|our)\b/;
+
+/** A notice alone is a short line; in a longer block it must stand as a sentence of its own. */
 export const LONGEST_NOTICE_BLOCK_CHARACTERS = 300;
+
+/** A block longer than this is a whole page's text, not small print, and isn't read. */
+export const LONGEST_BLOCK_READ_CHARACTERS = 2000;
 
 /** Quotation marks, folded: a notice inside them is being quoted, not given. */
 const QUOTE_MARKS = new Set(['"', "'", "«", "»"]);
 
-/** Addresses whose pages explain policy rather than sell: privacy, terms, legal. */
-const POLICY_PATH =
-  /(?:privacy|terms|legal|polic(?:y|ies)|conditions|disclosures?|\btos\b|faq|help)/i;
+/** Marks that can stand between a notice and the quotation mark round it. */
+const SENTENCE_MARKS = /[\s.,:;!]/;
+
+/** Words that, alone in one part of an address, name a page that explains policy. */
+const POLICY_WORDS = new Set(
+  "privacy terms legal policy policies conditions disclosure disclosures tos faq faqs help".split(
+    " ",
+  ),
+);
+
+/** Words that go with them: "terms-of-use", "help-center", "cookie-policy". */
+const POLICY_FILLER_WORDS = new Set(
+  "and of use service services center centre our your cookie cookies data notice statement sale support us en html htm".split(
+    " ",
+  ),
+);
 
 /** A cheap first test: a block without these words can't hold a notice. */
 const PERSONAL_DATA = /personal\s+(?:data|information)/i;
@@ -76,57 +106,94 @@ export function mightHoldDisclosure(text: string): boolean {
   return PERSONAL_DATA.test(text);
 }
 
-/** Whether the folded text quotes the words between start and end. */
-function isQuoted(folded: string, start: number, end: number): boolean {
-  const before = folded
-    .slice(Math.max(0, start - 2), start)
-    .trim()
-    .slice(-1);
-  const after = folded
-    .slice(end, end + 2)
-    .trim()
-    .slice(0, 1);
-  return QUOTE_MARKS.has(before) || QUOTE_MARKS.has(after);
+/** The first character beside a notice that isn't a space or a sentence mark, or "". */
+function characterBeside(folded: string, position: number, step: 1 | -1): string {
+  for (let index = position; index >= 0 && index < folded.length; index += step) {
+    const character = folded.charAt(index);
+    if (!SENTENCE_MARKS.test(character)) {
+      return character;
+    }
+  }
+  return "";
+}
+
+/** Whether the words between start and end are given as a notice, rather than talked about. */
+function isGiven(folded: string, start: number, end: number): boolean {
+  const before = folded.slice(0, start);
+  const after = folded.slice(end).trimStart().charAt(0);
+  if (after === "?") {
+    return false;
+  }
+  if (SHOP_DISCLOSES.test(before)) {
+    return true;
+  }
+  const quoted =
+    QUOTE_MARKS.has(characterBeside(folded, start - 1, -1)) ||
+    QUOTE_MARKS.has(characterBeside(folded, end, 1));
+  const sentenceStart = Math.max(...[".", "!", "?"].map((mark) => before.lastIndexOf(mark))) + 1;
+  if (quoted || NOT_A_NOTICE.test(folded.slice(sentenceStart, end))) {
+    return false;
+  }
+  const endsSentence = ["", ".", "!", "*"].includes(after);
+  const startsSentence = /^\s*[*•|–-]?\s*$/.test(before.slice(sentenceStart));
+  const standsAlone = endsSentence && (startsSentence || SHOP_SPEAKS.test(before));
+  return folded.length <= LONGEST_NOTICE_BLOCK_CHARACTERS || standsAlone;
 }
 
 /**
- * Find a pricing notice in one block of a page: a short line that gives the notice, not a
- * paragraph that quotes it.
+ * Find a pricing notice in one block of a page: a line that gives the notice, not a paragraph that
+ * talks about it.
  *
  * @param blockText - The words of one block: a paragraph, a list item, a banner, a tooltip.
  * @returns The notice, or null when the block gives none.
  */
 export function findDisclosure(blockText: string): DisclosureMatch | null {
-  if (!mightHoldDisclosure(blockText)) {
+  if (blockText.length > LONGEST_BLOCK_READ_CHARACTERS * 4 || !mightHoldDisclosure(blockText)) {
     return null;
   }
   const folded = foldText(blockText);
-  if (folded.length > LONGEST_NOTICE_BLOCK_CHARACTERS) {
+  if (folded.length > LONGEST_BLOCK_READ_CHARACTERS) {
     return null;
   }
   for (const { wording, words } of EXACT_WORDINGS) {
-    const start = folded.indexOf(words);
-    if (start !== -1) {
+    for (
+      let start = folded.indexOf(words);
+      start !== -1;
+      start = folded.indexOf(words, start + 1)
+    ) {
       const end = start + words.length;
-      return isQuoted(folded, start, end) ? null : { wording, start, end };
+      if (isGiven(folded, start, end)) {
+        return { wording, start, end };
+      }
     }
   }
   const similar = SIMILAR_WORDING.exec(folded);
-  if (similar === null || NEGATION.test(similar[0])) {
+  if (similar === null || folded.length > LONGEST_NOTICE_BLOCK_CHARACTERS) {
     return null;
   }
   const end = similar.index + similar[0].length;
-  return isQuoted(folded, similar.index, end)
-    ? null
-    : { wording: "similar", start: similar.index, end };
+  return isGiven(folded, similar.index, end)
+    ? { wording: "similar", start: similar.index, end }
+    : null;
 }
 
 /**
- * Whether a page's address is a policy page, where the notice is explained rather than given.
+ * Whether a page's address is a policy page, where the notice is explained rather than given. A
+ * product whose name holds one of the words ("Hamburger-Helper", "self-help-book") is not one, and
+ * nor is a shop's "pricing-policy" page, which can be where it puts the notice.
  *
  * @param pathname - The address's path.
  * @returns True for privacy, terms, legal, help and similar pages.
  */
 export function isPolicyPath(pathname: string): boolean {
-  return POLICY_PATH.test(pathname);
+  return pathname
+    .toLowerCase()
+    .split("/")
+    .some((part) => {
+      const words = part.split(/[-_.]/).filter((word) => word !== "");
+      return (
+        words.some((word) => POLICY_WORDS.has(word)) &&
+        words.every((word) => POLICY_WORDS.has(word) || POLICY_FILLER_WORDS.has(word))
+      );
+    });
 }

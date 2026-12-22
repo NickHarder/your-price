@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { findNotice, priceNear } from "../src/page-scan.ts";
+import { findNotice, lineSpotOf, priceNear } from "../src/page-scan.ts";
 
 /** Put a page body in the test document and return the body. */
 function bodyOf(bodyHtml: string): HTMLElement {
@@ -83,6 +83,45 @@ describe("finding a notice on a page", () => {
     expect(findNotice(body)).toBeNull();
   });
 
+  it("reads a notice broken over lines, or split between its last two words", () => {
+    expect(
+      findNotice(bodyOf("<p>THIS PRICE WAS SET BY AN ALGORITHM<br>USING YOUR PERSONAL<br>DATA</p>"))
+        ?.match.wording,
+    ).toBe("new-york");
+    expect(
+      findNotice(
+        bodyOf("<p>This price was set by an algorithm using your personal <b>data</b></p>"),
+      )?.match.wording,
+    ).toBe("new-york");
+  });
+
+  it("ignores a notice someone quotes or types", () => {
+    const words = "This price was set by an algorithm using your personal data";
+    for (const html of [
+      `<blockquote><p>${words}</p></blockquote>`,
+      `<p><q>${words}</q></p>`,
+      `<div contenteditable="true"><p>${words}</p></div>`,
+      `<textarea>${words}</textarea>`,
+    ]) {
+      expect(findNotice(bodyOf(html))?.element.outerHTML, html).toBeUndefined();
+    }
+  });
+
+  it("ignores the wording on a page that calls itself an article", () => {
+    const words = "<p>This price was set by an algorithm using your personal data</p>";
+    const body = bodyOf(
+      `<script type="application/ld+json">{"@type":"NewsArticle"}</script>${words}`,
+    );
+    expect(findNotice(body)).toBeNull();
+    const meta = document.createElement("meta");
+    meta.setAttribute("property", "og:type");
+    meta.content = "article";
+    document.head.append(meta);
+    expect(findNotice(bodyOf(words))).toBeNull();
+    meta.remove();
+    expect(findNotice(bodyOf(words))).not.toBeNull();
+  });
+
   it("finds nothing on an ordinary page", () => {
     expect(findNotice(bodyOf("<p>Free returns. $5 off your first order.</p>"))).toBeNull();
   });
@@ -106,5 +145,55 @@ describe("finding the price", () => {
       `<section><p>Orders over $35 ship free to most addresses.</p><small id="notice">x</small></section>`,
     );
     expect(priceNear(document.getElementById("notice") as Element)).toBeNull();
+  });
+
+  it("reads a price of a thousand dollars without a comma, and one in parts", () => {
+    bodyOf(`<section><b>$1299.00</b><small id="notice">x</small></section>`);
+    expect(priceNear(document.getElementById("notice") as Element)?.textContent).toBe("$1299.00");
+    bodyOf(
+      `<section><div class="p"><span>$</span><span>43</span><span>99</span></div><small id="notice">x</small></section>`,
+    );
+    expect(priceNear(document.getElementById("notice") as Element)?.className).toBe("p");
+  });
+
+  it("passes over a price that is struck out", () => {
+    bodyOf(
+      `<section><del style="font-size: 30px">$59.99</del><b style="font-size: 20px">$43.99</b><small id="notice">x</small></section>`,
+    );
+    expect(priceNear(document.getElementById("notice") as Element)?.textContent).toBe("$43.99");
+  });
+});
+
+describe("the line's spot", () => {
+  /** The spot for the element with the id "price". */
+  const spotIn = (html: string): string => {
+    bodyOf(html);
+    const { element, place } = lineSpotOf(document.getElementById("price") as Element);
+    return `${place} ${element.id || element.tagName}`;
+  };
+
+  it("is under the price's block", () => {
+    expect(spotIn(`<div><p id="block"><b id="price">$5</b> each</p></div>`)).toBe("after block");
+  });
+
+  it("is under the whole row when the price sits beside its label", () => {
+    expect(
+      spotIn(
+        `<div><div id="row" style="display: flex"><div>Total</div><div id="price">$5</div></div></div>`,
+      ),
+    ).toBe("after row");
+  });
+
+  it("is inside a table cell or list item, never between them", () => {
+    expect(
+      spotIn(`<table><tbody><tr><td id="cell"><b id="price">$5</b></td></tr></tbody></table>`),
+    ).toBe("inside cell");
+    expect(spotIn(`<ul><li id="item"><b id="price">$5</b></li></ul>`)).toBe("inside item");
+  });
+
+  it("is outside a link or button", () => {
+    expect(
+      spotIn(`<section><a id="link" href="#"><div><b id="price">$5</b></div></a></section>`),
+    ).toBe("after SECTION");
   });
 });

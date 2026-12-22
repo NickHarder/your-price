@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  picksSeller,
   priceAnchorOf,
   priceCentsOf,
   readProductAddress,
@@ -34,6 +35,7 @@ describe("product pages", () => {
       productId: "B0EXAMPLE1",
       title: "Example Headphones",
       priceCents: 4399,
+      priceFrom: "page",
       address: "https://www.amazon.com/Example/dp/B0EXAMPLE1",
     });
   });
@@ -60,15 +62,43 @@ describe("product pages", () => {
     expect(priceAnchorOf(pageOf(AMAZON_PAGE), "amazon")?.className).toBe("a-price priceToPay");
   });
 
+  it("reads Amazon's price from its two parts when the offscreen copy is empty", () => {
+    const page = pageOf(`<span id="productTitle">Example Headphones</span>
+      <div id="corePriceDisplay_desktop_feature_div"><span class="a-price priceToPay"><span class="a-offscreen"> </span><span aria-hidden="true"><span class="a-price-symbol">$</span><span class="a-price-whole">1,043<span class="a-price-decimal">.</span></span><span class="a-price-fraction">99</span></span></span></div>`);
+    expect(readProductPage(page, "https://www.amazon.com/dp/B0EXAMPLE1")?.priceCents).toBe(104399);
+  });
+
+  it("says when a price came from structured data, not from what a visitor is shown", () => {
+    const page = pageOf(
+      `<h1 id="main-title">Kettle</h1><script type="application/ld+json">{"@type":"Product","name":"Kettle","offers":{"price":24.88}}</script>`,
+    );
+    expect(readProductPage(page, "https://www.walmart.com/ip/Kettle/123456789")?.priceFrom).toBe(
+      "data",
+    );
+  });
+
+  it("reads a range of prices as no price", () => {
+    expect(priceCentsOf("$12.99 - $15.99")).toBeNull();
+    expect(priceCentsOf("$5 to $9")).toBeNull();
+  });
+
+  it("knows an address that picks one seller", () => {
+    expect(picksSeller("https://www.amazon.com/dp/B0EXAMPLE1?smid=A1B2")).toBe(true);
+    expect(picksSeller("https://www.walmart.com/ip/1234567?selectedSellerId=99")).toBe(true);
+    expect(picksSeller("https://www.amazon.com/dp/B0EXAMPLE1?th=1&psc=1")).toBe(false);
+  });
+
   it("reads prices as cents", () => {
     expect(priceCentsOf("Now $1,234.5")).toBe(123450);
+    expect(priceCentsOf("$1299.00")).toBe(129900);
     expect(priceCentsOf("free")).toBeNull();
   });
 
-  it("reads only https product addresses of its three shops", () => {
-    expect(readProductAddress("https://www.target.com/p/example/-/A-12345678")?.productId).toBe(
-      "12345678",
+  it("reads only https product addresses of its two shops", () => {
+    expect(readProductAddress("https://www.walmart.com/ip/Kettle/123456789")?.productId).toBe(
+      "123456789",
     );
+    expect(readProductAddress("https://www.target.com/p/example/-/A-12345678")).toBeNull();
     expect(readProductAddress("http://www.amazon.com/dp/B0EXAMPLE1")).toBeNull();
     expect(readProductAddress("https://www.amazon.co.uk/dp/B0EXAMPLE1")).toBeNull();
     expect(readProductAddress("not an address")).toBeNull();

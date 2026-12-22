@@ -4,11 +4,12 @@
  * family's brand codes (the icon in the corner from the first frame, the subtract blade that cuts
  * the old thing in two, the shared end card with "An extension by Nick Harder"):
  *
- * - `promo-trailer.mp4`: 40 seconds, 1920x1080, with music (`tools/promo-music.ts`, in C major),
- *   for the listing's YouTube video: a delivery order whose notice that the price was set from the
- *   shopper's data sits in 9-pixel print, lit ("It says so in the small print."); Your Price's
- *   line under the total; the subtract, which cuts the old card in two and brings in the one with
- *   the line ("See when a price is about you."); the signed-out check; where it works; the end card.
+ * - `promo-trailer.mp4`: 30 seconds, 1920x1080, with music (`tools/promo-music.ts`, in C major),
+ *   for the listing's YouTube video: a delivery order's total ("Is this your price, or
+ *   everyone's?"), then the camera goes down into its 9-pixel print until the notice fills the
+ *   frame ("It says so in the small print."); the subtract, which cuts the old total in two and
+ *   brings in the one with Your Price's line ("See when a price is about you."); the signed-out
+ *   check; where it works; the end card.
  * - `promo-video.mp4`: 15 seconds, 1280x720, with music, for X and LinkedIn: the small print, the
  *   subtract, the end card.
  * - `promo-short.mp4`: the same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok.
@@ -24,10 +25,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { beatSeconds, type MusicPlan, promoMusicWav } from "./promo-music.ts";
-import { takeShots } from "./promo-shots.ts";
+import { type Box, SHOT_SCALE, takeShots } from "./promo-shots.ts";
 import {
+  cameraMovedIn,
   cornerIconHtml,
   cornerIconShown,
+  easings,
   endCardAnimations,
   endCardHtml,
   type FamilyBrand,
@@ -46,7 +49,7 @@ import {
   subtractStrokeHtml,
   uprightStageSize,
 } from "./promo-stage.ts";
-import { familyFontFaceCss } from "./store-frames.ts";
+import { familyClosingLineWithRequests, familyFontFaceCss } from "./store-frames.ts";
 
 /** The repository's root, one folder above this tool, and where the videos go. */
 const REPOSITORY_ROOT = join(import.meta.dirname, "..");
@@ -57,8 +60,7 @@ const STILLS_ARGUMENT_INDEX = process.argv.indexOf("--stills");
 const STILLS_FOLDER =
   STILLS_ARGUMENT_INDEX >= 0 ? process.argv[STILLS_ARGUMENT_INDEX + 1] : undefined;
 
-/** Your Price's crimson and rose (`src/icons/icon.svg`), and the family's muted text. */
-const MUTED_COLOR = "#666a76";
+/** Your Price's crimson and rose (`src/icons/icon.svg`). */
 const ACCENT_COLOR = "#a1122e";
 const BRIGHT_ACCENT_COLOR = "#f4a3ae";
 
@@ -67,9 +69,12 @@ function dataAddressOf(bytes: Buffer, mimeType: string): string {
   return `data:${mimeType};base64,${bytes.toString("base64")}`;
 }
 
-/** A PNG's size in CSS pixels: half its size in device pixels, from its header. */
+/** A PNG's size in CSS pixels: from its header, over the shots' scale. */
 function cssSizeOf(png: Buffer): { width: number; height: number } {
-  return { width: png.readUInt32BE(16) / 2, height: png.readUInt32BE(20) / 2 };
+  return {
+    width: png.readUInt32BE(16) / SHOT_SCALE,
+    height: png.readUInt32BE(20) / SHOT_SCALE,
+  };
 }
 
 const BRAND: FamilyBrand = {
@@ -82,14 +87,14 @@ const BRAND: FamilyBrand = {
   brightAccent: BRIGHT_ACCENT_COLOR,
   tagline: "See when a price is about you.",
   detail: "On any site that says so.",
-  closingLine: "Nothing about you leaves your browser.",
+  closingLine: familyClosingLineWithRequests,
 };
 
 /** Where Your Price helps, as the sites scene's pills. */
-const PLACES = ["Delivery apps", "Rideshare", "Groceries", "Tickets", "Online shops"];
+const PLACES = ["Food delivery", "Groceries", "Rides", "Tickets", "Online shops"];
 
 /** The scenes, in order; a cut plays some of them. */
-const SCENE_NAMES = ["details", "hold", "swap", "control", "sites", "close"] as const;
+const SCENE_NAMES = ["details", "swap", "control", "sites", "close"] as const;
 type SceneName = (typeof SCENE_NAMES)[number];
 
 /** A cut of the video: when each scene starts and ends, its stage, its size and its file. */
@@ -105,21 +110,20 @@ interface Cut {
 /** The trailer: the plan's beat sheet. */
 const TRAILER_CUT: Cut = {
   fileName: "promo-trailer.mp4",
-  totalSeconds: 40,
+  totalSeconds: 30,
   upright: false,
   scale: 1.5,
   sceneSeconds: {
-    details: [0, 8],
-    hold: [8, 14],
-    swap: [14, 21],
-    control: [21, 27],
-    sites: [27, 33],
-    close: [33, 40],
+    details: [0, 5],
+    swap: [5, 13],
+    control: [13, 19],
+    sites: [19, 25],
+    close: [25, 30],
   },
 };
 
 /** The 15-second cuts: the small print, the swap, the end card. */
-const SHORT_SCENES = { details: [0, 5.5], swap: [5.5, 10], close: [10, 15] } as const;
+const SHORT_SCENES = { details: [0, 4], swap: [4, 10], close: [10, 15] } as const;
 const SHORT_CUT: Cut = {
   fileName: "promo-video.mp4",
   totalSeconds: 15,
@@ -146,7 +150,7 @@ const SLAM_SECONDS = 0.15;
 function musicPlanOf(cut: Cut): MusicPlan {
   const swap = cut.sceneSeconds.swap ?? [0, 0];
   const close = cut.sceneSeconds.close ?? [cut.totalSeconds, cut.totalSeconds];
-  const trailerSwap = TRAILER_CUT.sceneSeconds.swap ?? [0, 7];
+  const trailerSwap = TRAILER_CUT.sceneSeconds.swap ?? [0, 8];
   const pace = (swap[1] - swap[0]) / (trailerSwap[1] - trailerSwap[0]);
   const subtractAt = swap[0] + SWAP_MOMENTS.subtract * pace;
   return {
@@ -178,10 +182,11 @@ interface Layout {
   readonly width: number;
   readonly height: number;
   readonly captionTop: number;
-  readonly captionSize: number;
-  /** The box the order card is fitted into. */
-  readonly card: { top: number; width: number; height: number };
-  /** Where the line under the card goes. */
+  /** The window the order is seen through in the first scene, and how close the camera gets. */
+  readonly order: { top: number; width: number; height: number; startScale: number };
+  /** The total's picture in the swap: its top and width. */
+  readonly total: { top: number; width: number };
+  /** Where the line under the picture goes. */
   readonly subTop: number;
 }
 
@@ -189,131 +194,110 @@ const WIDE_LAYOUT: Layout = {
   width: stageSize.width,
   height: stageSize.height,
   captionTop: 56,
-  captionSize: 56,
-  card: { top: 150, width: 900, height: 440 },
-  subTop: 612,
+  order: { top: 170, width: 1000, height: 480, startScale: 2.6 },
+  total: { top: 150, width: 680 },
+  subTop: 638,
 };
 const UPRIGHT_LAYOUT: Layout = {
   width: uprightStageSize.width,
   height: uprightStageSize.height,
   captionTop: 190,
-  captionSize: 50,
-  card: { top: 400, width: 660, height: 600 },
-  subTop: 1040,
+  order: { top: 400, width: 660, height: 560, startScale: 2.1 },
+  total: { top: 430, width: 620 },
+  subTop: 880,
 };
 
-/** The order card's place: fitted into the layout's box, centred across. */
-function cardPlace(
-  layout: Layout,
-  png: Buffer,
-): { left: number; top: number; width: number; height: number } {
-  const size = cssSizeOf(png);
-  const scale = Math.min(layout.card.width / size.width, layout.card.height / size.height);
-  const width = size.width * scale;
-  return {
-    left: (layout.width - width) / 2,
-    top: layout.card.top,
-    width,
-    height: size.height * scale,
-  };
+/** The room left beside the small print when it fills the frame, in stage pixels. */
+const SMALL_PRINT_MARGIN = 28;
+
+/** The transform that puts a box of the order in the middle of its window, at a scale. */
+function cameraOn(box: Box, scale: number, view: Layout["order"]): string {
+  const left = view.width / 2 - (box.x + box.width / 2) * scale;
+  const top = view.height / 2 - (box.y + box.height / 2) * scale;
+  return `translate(${left}px, ${top}px) scale(${scale})`;
 }
 
-/** The fine print's share of the order card's height, measured from its bottom (`store/demo-shop.html`). */
-const FINE_PRINT_FROM_BOTTOM = { top: 0.115, bottom: 0.04 } as const;
-
-/** The order card before and after, with a glow over the fine print of the first. */
-function cardsHtml(prefix: string, layout: Layout): string {
-  const place = cardPlace(layout, shots.cardBefore);
-  const afterPlace = cardPlace(layout, shots.cardAfter);
-  const style = (box: typeof place): string =>
-    `left:${box.left}px;top:${box.top}px;width:${box.width}px`;
-  const glowTop = place.top + place.height * (1 - FINE_PRINT_FROM_BOTTOM.top);
-  const glowHeight = place.height * (FINE_PRINT_FROM_BOTTOM.top - FINE_PRINT_FROM_BOTTOM.bottom);
-  return `<div class="at" id="${prefix}-card" style="${style(place)};height:${place.height}px">
-      <img class="card-img" src="${dataAddressOf(shots.cardBefore, "image/png")}" style="width:100%" alt="">
-      <div class="glow ring-${prefix}" style="left:3%;right:3%;top:${glowTop - place.top}px;height:${glowHeight}px"></div>
-    </div>
-    <img class="at card-img" id="${prefix}-card-after" src="${dataAddressOf(shots.cardAfter, "image/png")}" style="${style(afterPlace)};opacity:0" alt="">`;
+/** The scale at which the small print is as wide as its window. */
+function smallPrintScale(view: Layout["order"]): number {
+  return (view.width - SMALL_PRINT_MARGIN * 2) / shots.orderSmallPrint.width;
 }
 
-/** The pictures on the right of the wide stage. */
-const SIDE_PICTURE_WIDTH = 700;
+/** The order through its window, with the notice's lines ready to be marked in the small print. */
+function orderHtml(layout: Layout): string {
+  const { top, width, height } = layout.order;
+  const size = cssSizeOf(shots.order);
+  const marks = shots.orderNotice
+    .map(
+      (line) =>
+        `<div class="mark pop" style="left:${line.x - 1}px;top:${line.y}px;width:${line.width + 2}px;height:${line.height}px"></div>`,
+    )
+    .join("");
+  return `<div class="at window" style="left:${(layout.width - width) / 2}px;top:${top}px;width:${width}px;height:${height}px;background:#fff;overflow:hidden">
+    <div id="order-camera" style="position:absolute;left:0;top:0;width:${size.width}px;height:${size.height}px;transform-origin:0 0">
+      <img src="${dataAddressOf(shots.order, "image/png")}" style="width:100%;display:block" alt="">${marks}
+    </div></div>`;
+}
 
-/** What Your Price's line says, one line each, beside it in the hold scene. */
-const HOLD_LINES = [
-  "The shop\u2019s own words.",
-  "Right under the price.",
-  "And where they hid it.",
-];
+/** The total's picture, centred, before or after. */
+function totalHtml(id: string, picture: Buffer, layout: Layout, hidden: boolean): string {
+  const { top, width } = layout.total;
+  return `<img class="at window" id="${id}" src="${dataAddressOf(picture, "image/png")}" alt=""
+    style="left:${(layout.width - width) / 2}px;top:${top}px;width:${width}px${hidden ? ";opacity:0" : ""}">`;
+}
+
+/** The picture beside the caption in the wide-only scene. */
+const SIDE_PICTURE_WIDTH = 640;
+const SIDE_PICTURE_LEFT = 1280 - 60 - SIDE_PICTURE_WIDTH;
 
 /** The stage for a layout: every scene, the corner icon. */
 function stageHtmlOf(layout: Layout, upright: boolean): string {
-  const caption = (id: string, text: string, extraStyle = ""): string =>
-    `<div class="at centered caption pop" id="${id}" style="top:${layout.captionTop}px;${extraStyle}">${text}</div>`;
-  const place = cardPlace(layout, shots.cardBefore);
+  const caption = (id: string, text: string): string =>
+    `<div class="at centered caption pop" id="${id}" style="top:${layout.captionTop}px">${text}</div>`;
+  const totalSize = cssSizeOf(shots.totalBefore);
   const strokeBox = {
-    left: place.left,
-    top: place.top + place.height * 0.25,
-    width: place.width,
-    height: place.height * 0.5,
+    left: (layout.width - layout.total.width) / 2,
+    top: layout.total.top,
+    width: layout.total.width,
+    height: (totalSize.height * layout.total.width) / totalSize.width,
   };
-  const sideImage = (id: string, png: Buffer): string =>
-    `<img class="at window pop" id="${id}" src="${dataAddressOf(png, "image/png")}" style="left:${1280 - 60 - SIDE_PICTURE_WIDTH}px;top:${(720 - (cssSizeOf(png).height * SIDE_PICTURE_WIDTH) / cssSizeOf(png).width) / 2 + 20}px;width:${SIDE_PICTURE_WIDTH}px" alt="">`;
-  const sideText = `left:70px;top:170px;width:${1280 - 60 - SIDE_PICTURE_WIDTH - 100}px`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
   ${familyFontFaceCss(REPOSITORY_ROOT)}
   ${familyStageCss(layout.width, layout.height)}
-  .caption { font-size: ${layout.captionSize}px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.08; padding: 0 40px; }
-  .sub { font-size: 27px; font-weight: 500; color: ${MUTED_COLOR}; line-height: 1.35; padding: 0 40px; }
-  .window, .card-img { border-radius: 14px; box-shadow: 0 24px 60px rgba(40, 36, 28, .22); }
-  .glow { position: absolute; opacity: 0; border-radius: 6px; background: rgba(244, 163, 174, .45); border: 3px solid ${ACCENT_COLOR}; }
-  .place { display: inline-block; margin: 10px 12px; padding: 16px 28px; border-radius: 999px; background: #fff; font-size: 36px; font-weight: 700; box-shadow: 0 10px 30px rgba(40, 36, 28, .14); }
+  .mark { position: absolute; box-sizing: border-box; background: #fcedef; border-bottom: 1px solid ${ACCENT_COLOR}; mix-blend-mode: multiply; }
 </style></head><body>
   ${cornerIconHtml(BRAND)}
 
   <div class="scene" id="details">
     ${caption("details-question", "Is this your price, or everyone\u2019s?")}
-    ${caption("details-count", "It says so in the small print.")}
-    ${cardsHtml("details", layout)}
-    <div class="at centered sub pop" id="details-sub" style="top:${layout.subTop}px">\u201cThis price was set by an algorithm using your personal data.\u201d</div>
+    ${caption("details-answer", "It says so in the small print.")}
+    ${orderHtml(layout)}
   </div>
 
-  ${
-    upright
-      ? ""
-      : `<div class="scene" id="hold">
-    <div class="at" style="${sideText}">
-      <div class="caption pop" id="hold-caption" style="padding:0">Your Price brings it to the price.</div>
-      ${HOLD_LINES.map((line, lineIndex) => `<div class="sub pop" id="hold-line-${lineIndex}" style="padding:0;margin-top:${lineIndex === 0 ? 40 : 12}px">${line}</div>`).join("")}
-    </div>
-    ${sideImage("hold-panel", shots.cardAfter)}
-  </div>`
-  }
-
   <div class="scene" id="swap">
-    ${cardsHtml("swap", layout)}
+    ${totalHtml("swap-before", shots.totalBefore, layout, false)}
+    <div class="at" id="swap-camera" style="inset:0">${totalHtml("swap-after", shots.totalAfter, layout, true)}</div>
     ${subtractStrokeHtml("swap-stroke", BRAND, strokeBox)}
     ${caption("swap-caption", "See when a price is about you.")}
-    <div class="at centered sub pop" id="swap-sub" style="top:${layout.subTop}px">One line, right where you pay.</div>
+    <div class="at centered sub pop" id="swap-sub" style="top:${layout.subTop}px">The shop\u2019s own notice, right under the price.</div>
   </div>
 
   ${
     upright
       ? ""
       : `<div class="scene" id="control">
-    <div class="at" style="${sideText}">
-      <div class="caption pop" id="control-caption" style="padding:0">Check the signed-out price.</div>
-      <div class="sub pop" id="control-sub" style="padding:0;margin-top:28px">Amazon, Walmart and Target. Off until you turn it on.</div>
+    <div class="at" style="left:70px;top:170px;width:${SIDE_PICTURE_LEFT - 110}px">
+      <div class="caption pop" id="control-caption" style="padding:0">Check the <span style="white-space:nowrap">signed-out</span> price.</div>
+      <div class="sub pop" id="control-sub" style="padding:0;margin-top:28px">On Amazon and Walmart. Off until you turn it on.</div>
     </div>
-    ${sideImage("control-panel", shots.productWithCheck)}
+    <div class="at window pop" id="control-panel" style="left:${SIDE_PICTURE_LEFT}px;top:80px;width:${SIDE_PICTURE_WIDTH}px;overflow:hidden"><img id="control-picture" src="${dataAddressOf(shots.productWithCheck, "image/png")}" style="display:block;width:100%" alt=""></div>
   </div>
 
   <div class="scene" id="sites">
-    ${caption("sites-caption", "Wherever a price is set for you.")}
-    <div class="at centered" style="top:220px;padding:0 110px">
+    ${caption("sites-caption", "Wherever a site says so.")}
+    <div class="at centered" style="top:210px;padding:0 110px">
       ${PLACES.map((name, placeIndex) => `<span class="place pop" id="place-${placeIndex}">${name}</span>`).join("")}
     </div>
-    <div class="at centered sub pop" id="sites-sub" style="top:520px">The sites that say so are listed in your browser, nowhere else.</div>
+    <div class="at centered sub pop" id="sites-sub" style="top:520px">Turn it off on any site with one press.</div>
   </div>`
   }
 
@@ -326,6 +310,7 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
 /** Every animation of a cut. A scene's moments are seconds from its start in the trailer. */
 function animationsOf(cut: Cut): StageAnimation[] {
   const animations: StageAnimation[] = [];
+  const layout = cut.upright ? UPRIGHT_LAYOUT : WIDE_LAYOUT;
   const closeStart = cut.sceneSeconds.close?.[0] ?? cut.totalSeconds;
   animations.push(cornerIconShown(closeStart));
   for (const sceneName of SCENE_NAMES) {
@@ -338,44 +323,60 @@ function animationsOf(cut: Cut): StageAnimation[] {
     const at = (trailerOffsetSeconds: number): number => startSeconds + trailerOffsetSeconds * pace;
     animations.push(sceneShown(`#${sceneName}`, startSeconds, endSeconds, cut.totalSeconds));
     if (sceneName === "details") {
-      // The question is on screen with the order from the first frame; the small print lights,
-      // and the answer replaces the question in the frame the answer lands.
-      const glowAt = at(2.2);
-      const countAt = at(3.2);
-      animations.push(shownUntil("#details-question", startSeconds, countAt));
-      animations.push(poppedIn(".ring-details", glowAt, "scale(1.08)"));
-      animations.push(slammedIn("#details-count", countAt));
-      animations.push(poppedIn("#details-sub", countAt + 0.6 * pace));
-    }
-    if (sceneName === "hold") {
-      animations.push(shownOnCut("#hold-caption", startSeconds));
-      animations.push(poppedIn("#hold-panel", at(0.4), "translateY(60px) scale(.94)"));
-      HOLD_LINES.forEach((_line, lineIndex) => {
-        animations.push(poppedIn(`#hold-line-${lineIndex}`, at(1.6 + lineIndex * 0.9)));
+      // The total and the question are there from the first frame. The camera pulls in on the
+      // total, then goes down into the small print, and the answer lands as its words fill the
+      // frame.
+      const { startScale } = layout.order;
+      const answerAt = at(2.8);
+      const onTotal = (scale: number): string => cameraOn(shots.orderTotal, scale, layout.order);
+      animations.push(shownUntil("#details-question", startSeconds, answerAt));
+      animations.push({
+        selector: "#order-camera",
+        keyframes: [
+          { at: startSeconds, transform: onTotal(startScale), easing: "ease-out" },
+          { at: at(1.4), transform: onTotal(startScale * 1.12), easing: easings.glide },
+          {
+            at: at(2.7),
+            transform: cameraOn(shots.orderSmallPrint, smallPrintScale(layout.order), layout.order),
+          },
+        ],
       });
+      animations.push(slammedIn("#details-answer", answerAt));
+      animations.push(poppedIn(".mark", answerAt + 0.4 * pace, "scale(1)"));
     }
     if (sceneName === "swap") {
-      const subtractAt = at(SWAP_MOMENTS.subtract);
-      // The small print starts lit, as the first scene left it, and falls away with the card.
-      animations.push({ selector: ".ring-swap", keyframes: [{ at: 0, opacity: 1 }] });
-      animations.push(...subtractAnimations("swap-stroke", subtractAt, ["#swap-card"]));
-      animations.push(flownIn("#swap-card-after", at(SWAP_MOMENTS.after)));
-      // The caption slams down in the frame the new card lands.
+      animations.push(
+        ...subtractAnimations("swap-stroke", at(SWAP_MOMENTS.subtract), ["#swap-before"]),
+      );
+      animations.push(flownIn("#swap-after", at(SWAP_MOMENTS.after)));
+      // The caption slams down in the frame the new total lands.
       const landsAt = at(SWAP_MOMENTS.after) + FLY_IN_SECONDS;
       animations.push(slammedIn("#swap-caption", landsAt - SLAM_SECONDS));
       animations.push(poppedIn("#swap-sub", at(SWAP_MOMENTS.sub)));
+      // Then the camera goes in on the line itself, so its words can be read.
+      const cameraStarts = at(SWAP_MOMENTS.sub) + 1;
+      animations.push(
+        cameraMovedIn(
+          "#swap-camera",
+          cameraStarts,
+          cameraStarts + 1.6,
+          cut.upright ? { x: 50, y: 40 } : { x: 50, y: 24 },
+          1.08,
+        ),
+      );
     }
     if (sceneName === "control") {
       animations.push(shownOnCut("#control-caption", startSeconds));
       animations.push(poppedIn("#control-panel", at(0.4), "translateY(60px) scale(.94)"));
       animations.push(poppedIn("#control-sub", at(1.8)));
+      animations.push(cameraMovedIn("#control-picture", at(2.4), at(4), { x: 4, y: 100 }, 1.035));
     }
     if (sceneName === "sites") {
       animations.push(shownOnCut("#sites-caption", startSeconds));
       PLACES.forEach((_name, placeIndex) => {
         animations.push(poppedIn(`#place-${placeIndex}`, at(0.6 + placeIndex * 0.35)));
       });
-      animations.push(poppedIn("#sites-sub", at(2.8)));
+      animations.push(poppedIn("#sites-sub", at(3.4)));
     }
     if (sceneName === "close") {
       animations.push(...endCardAnimations(startSeconds, BRAND.detail !== null));
@@ -419,43 +420,6 @@ async function saveStills(cut: Cut, filming: Filming, stillsFolder: string): Pro
       writeFileSync(join(stillsFolder, `${cut.fileName}-${moment.name}.png`), picture);
     }
   });
-}
-
-/**
- * When each element lands (first reaches full opacity), in frames, and the pairs that land within
- * four frames of each other without landing together: the near misses that read as a mistake on
- * screen, beside the stage's own check of when things start. The blade's cut is left out, since
- * its pieces are meant to follow one another.
- */
-function auditLandings(cut: Cut): string[] {
-  const framesPerSecond = 30;
-  const landings = animationsOf(cut)
-    // The end card is the family's (`endCardAnimations`), checked by the stage's own rule.
-    .filter((animation) => !/stroke|slice|^#swap-card$|^#end-/.test(animation.selector))
-    .flatMap((animation) => {
-      const landing = animation.keyframes.find((keyframe) => Number(keyframe.opacity) === 1);
-      return landing ? [{ selector: animation.selector, seconds: landing.at }] : [];
-    });
-  const findings: string[] = [];
-  for (const one of landings) {
-    for (const other of landings) {
-      // Landings within a hundredth of a second are the same frame.
-      const gapFrames = (other.seconds - one.seconds) * framesPerSecond;
-      if (gapFrames > 0.3 && gapFrames <= 4) {
-        findings.push(
-          `${cut.fileName}: ${one.selector} at ${one.seconds.toFixed(2)} s, ${other.selector} ${gapFrames.toFixed(1)} frame(s) later`,
-        );
-      }
-    }
-  }
-  return findings;
-}
-
-if (process.argv.includes("--audit")) {
-  for (const cut of [TRAILER_CUT, SHORT_CUT, UPRIGHT_CUT]) {
-    console.log(auditLandings(cut).join("\n") || `${cut.fileName}: no near misses`);
-  }
-  process.exit(0);
 }
 
 for (const cut of [TRAILER_CUT, SHORT_CUT, UPRIGHT_CUT]) {

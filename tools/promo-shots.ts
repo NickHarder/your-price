@@ -6,6 +6,8 @@
  * covers, priced one way with cookies and another without. The check needs the shops' optional
  * permission, which a script can't grant through Chrome's prompt, so the shots use a copy of
  * `dist/` with the shops granted in its manifest, as the end-to-end test does.
+ *
+ * Each picture is cropped to the part it is about, so its words read at the store's half size.
  */
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,21 +25,45 @@ const SHOP_ADDRESS = "https://ordermill.example/checkout";
 const PRODUCT_ADDRESS = "https://www.amazon.com/Quietline-Wireless-Headphones/dp/B0EXAMPLE1";
 
 /** The product's price signed in, and signed out. */
-export const SIGNED_IN_PRICE = "89.99";
-export const SIGNED_OUT_PRICE = "84.99";
+const SIGNED_IN_PRICE = "89.99";
+const SIGNED_OUT_PRICE = "84.99";
+
+/** Device pixels per CSS pixel in every picture, enough for the videos' close-ups. */
+export const SHOT_SCALE = 4;
+
+/** The room left round a crop, in CSS pixels. */
+const CROP_MARGIN = 16;
+
+/** The made-up sites in the popup's list, so no real one is named. */
+const LISTED_SITES = [
+  { host: "ordermill.example", placement: "small-print", daysAgo: 0, timesSeen: 3 },
+  { host: "gearhouse.example", placement: "hidden", daysAgo: 2, timesSeen: 1 },
+  { host: "ticketbarn.example", placement: "elsewhere", daysAgo: 5, timesSeen: 2 },
+] as const;
+
+/** A box in a picture, in CSS pixels from its top left. */
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 /** Every picture the store images and videos use, from the extension in Chromium. */
 export interface Shots {
-  /** The checkout's order card, without Your Price. */
-  readonly cardBefore: Buffer;
-  /** The same card with Your Price's line under the total. */
-  readonly cardAfter: Buffer;
-  /** The whole checkout window with the line. */
-  readonly shopWithLine: Buffer;
-  /** The product page's top with the signed-out line. */
+  /** The whole order on a phone-wide window, without Your Price. */
+  readonly order: Buffer;
+  /** Where its total is, its small print, and the notice's own lines in it. */
+  readonly orderTotal: Box;
+  readonly orderSmallPrint: Box;
+  readonly orderNotice: readonly Box[];
+  /** The total and what follows it, without and with Your Price: the same crop. */
+  readonly totalBefore: Buffer;
+  readonly totalAfter: Buffer;
+  /** The product's name and price with the signed-out line. */
   readonly productWithCheck: Buffer;
-  readonly popup: Buffer;
-  readonly welcome: Buffer;
+  /** The popup's list of sites. */
+  readonly popupSites: Buffer;
 }
 
 /** Wait for Your Price's line on a page. */
@@ -61,7 +87,7 @@ export async function takeShots(): Promise<Shots> {
     {
       channel: "chromium",
       viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: SHOT_SCALE,
       colorScheme: "light",
       locale: "en-US",
       args: [
@@ -96,40 +122,102 @@ export async function takeShots(): Promise<Shots> {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     for (const page of context.pages()) if (page.url().includes("welcome")) await page.close();
 
-    const page = await context.newPage();
-    await page.setViewportSize({ width: 900, height: 700 });
-    // Without Your Price's line first: the notices switched off for one load.
+    // Without Your Price's line first: the notices switched off.
     await worker.evaluate(() => chrome.storage.local.set({ yourPriceNoticesOn: false }));
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 340, height: 800 });
     await page.goto(SHOP_ADDRESS);
-    await page.waitForTimeout(1500);
-    const card = page.locator(".card");
-    const cardBefore = await card.screenshot();
+    const order = await page.locator(".card").screenshot();
+    const orderBoxes = await page.evaluate(() => {
+      const card = document.querySelector(".card")?.getBoundingClientRect() ?? new DOMRect();
+      const inCard = (rect: DOMRect) => ({
+        x: rect.x - card.x,
+        y: rect.y - card.y,
+        width: rect.width,
+        height: rect.height,
+      });
+      const boxOf = (selector: string) =>
+        inCard(document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect());
+      const words = document.querySelector(".fine")?.firstChild;
+      const text = words?.textContent ?? "";
+      const notice = document.createRange();
+      if (words) {
+        notice.setStart(words, text.indexOf("THIS PRICE"));
+        notice.setEnd(words, text.indexOf("DATA.") + "DATA.".length);
+      }
+      return {
+        total: boxOf(".total-row"),
+        smallPrint: boxOf(".fine"),
+        notice: [...notice.getClientRects()].map(inCard),
+      };
+    });
+
+    const totalPage = await context.newPage();
+    await totalPage.setViewportSize({ width: 380, height: 800 });
     await worker.evaluate(() =>
       chrome.storage.local.set({ yourPriceNoticesOn: true, yourPriceCheckOn: true }),
     );
-    await page.reload();
-    await lineShown(page);
-    const cardAfter = await card.screenshot();
-    const shopWithLine = await page.screenshot();
+    await totalPage.goto(SHOP_ADDRESS);
+    await lineShown(totalPage);
+    const crop = await totalPage.evaluate((margin) => {
+      const card = document.querySelector(".card")?.getBoundingClientRect() ?? new DOMRect();
+      const total = document.querySelector(".total-row")?.getBoundingClientRect() ?? card;
+      const line = document.querySelector("your-price-line")?.getBoundingClientRect() ?? total;
+      const y = total.y - margin / 2;
+      return { x: card.x, y, width: card.width, height: line.bottom + margin - y };
+    }, CROP_MARGIN);
+    const totalAfter = await totalPage.screenshot({ clip: crop });
+    await worker.evaluate(() => chrome.storage.local.set({ yourPriceNoticesOn: false }));
+    await totalPage.locator("your-price-line").waitFor({ state: "detached" });
+    const totalBefore = await totalPage.screenshot({ clip: crop });
+    await worker.evaluate(() => chrome.storage.local.set({ yourPriceNoticesOn: true }));
 
     const product = await context.newPage();
-    await product.setViewportSize({ width: 1060, height: 560 });
+    await product.setViewportSize({ width: 800, height: 620 });
     await product.goto(PRODUCT_ADDRESS);
     await lineShown(product);
-    const productWithCheck = await product.screenshot();
+    const productCrop = await product.evaluate((margin) => {
+      const title = document.querySelector("#productTitle")?.getBoundingClientRect();
+      const line = document.querySelector("your-price-line")?.getBoundingClientRect();
+      if (!title || !line) throw new Error("the demo product page has no title or no line");
+      return {
+        x: title.x - margin,
+        y: title.y - margin,
+        width: title.width + margin * 2,
+        height: line.bottom - title.y + margin * 1.5,
+      };
+    }, CROP_MARGIN);
+    const productWithCheck = await product.screenshot({ clip: productCrop });
 
+    const now = Date.now();
+    await worker.evaluate(
+      (sites) => chrome.storage.local.set({ yourPriceSites: sites }),
+      LISTED_SITES.map(({ host, placement, daysAgo, timesSeen }) => ({
+        host,
+        placement,
+        timesSeen,
+        wording: "new-york",
+        firstSeen: now - daysAgo * 86_400_000,
+        lastSeen: now - daysAgo * 86_400_000,
+      })),
+    );
     const popupPage = await context.newPage();
-    await popupPage.setViewportSize({ width: 320, height: 200 });
+    await popupPage.setViewportSize({ width: 320, height: 600 });
     await popupPage.goto(`chrome-extension://${extensionId}/popup.html`);
     await popupPage.locator("#sites-list li").first().waitFor();
-    await popupPage.locator("#last-check").filter({ hasText: /./ }).waitFor();
-    const popup = await popupPage.locator("body").screenshot();
-
-    const welcomePage = await context.newPage();
-    await welcomePage.setViewportSize({ width: 1000, height: 620 });
-    await welcomePage.goto(`chrome-extension://${extensionId}/welcome.html`);
-    const welcome = await welcomePage.screenshot();
-    return { cardBefore, cardAfter, shopWithLine, productWithCheck, popup, welcome };
+    const popupSites = await popupPage
+      .locator("section", { has: popupPage.locator("#sites-list") })
+      .screenshot();
+    return {
+      order,
+      orderTotal: orderBoxes.total,
+      orderSmallPrint: orderBoxes.smallPrint,
+      orderNotice: orderBoxes.notice,
+      totalBefore,
+      totalAfter,
+      productWithCheck,
+      popupSites,
+    };
   } finally {
     await context.close();
   }
