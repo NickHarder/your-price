@@ -38,7 +38,8 @@ shop's own notice, and, if they turn it on, from the price a signed-out visitor 
   the manifest. The script reads the page's text to find
   it and adds one line under the price. It makes no network requests.
 - **storage**: keeps the two switches, the sites the person turned it off on and the list of
-  sites that showed the notice in local storage, none of it from a private window; keeps the last
+  sites that showed the notice in local storage, neither list from a
+  private window; keeps the last
   30 minutes of signed-out results in session memory.
 - **Optional host permissions, www.amazon.com and www.walmart.com**: asked for only
   when the person turns on the signed-out check, and given back when they turn it off. The
