@@ -4,9 +4,6 @@
  */
 import type { Shop } from "./product-page.ts";
 
-/** The sites where "Hide here" was pressed. */
-export const HIDDEN_HOSTS_KEY = "yourPriceHiddenHosts";
-
 /** How the last signed-out check went: its shop, outcome and time, for the popup. */
 export const LAST_CHECK_KEY = "yourPriceLastCheck";
 
