@@ -29,7 +29,7 @@ describe("the line under a price", () => {
 
   it("says a hidden notice was out of sight", () => {
     expect(noticeLine("similar", "hidden").detail).toBe(
-      "The shop's own notice is on this page, out of sight.",
+      "The shop’s own notice is on this page, out of sight.",
     );
   });
 
@@ -62,7 +62,7 @@ describe("the popup's words", () => {
   it("tells how the last check went", () => {
     expect(lastCheckText("amazon", "same")).toBe("Last check, Amazon: same price signed out.");
     expect(lastCheckText("walmart", "unreadable")).toBe(
-      "Last check, Walmart: the signed-out page wasn't a product page, so nothing shown.",
+      "Last check, Walmart: the signed-out page wasn’t a product page, so nothing shown.",
     );
   });
 

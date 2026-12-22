@@ -369,7 +369,7 @@ function animationsOf(cut: Cut): StageAnimation[] {
       animations.push(shownOnCut("#control-caption", startSeconds));
       animations.push(poppedIn("#control-panel", at(0.4), "translateY(60px) scale(.94)"));
       animations.push(poppedIn("#control-sub", at(1.8)));
-      animations.push(cameraMovedIn("#control-picture", at(2.4), at(4), { x: 4, y: 100 }, 1.035));
+      animations.push(cameraMovedIn("#control-picture", at(2.4), at(4), { x: 25, y: 100 }, 1.24));
     }
     if (sceneName === "sites") {
       animations.push(shownOnCut("#sites-caption", startSeconds));

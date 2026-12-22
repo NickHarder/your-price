@@ -135,7 +135,7 @@ function drawNotice(found: FoundNotice): HTMLElement | null {
   }
   const canShow = found.placement === "elsewhere" || found.placement === "small-print";
   return drawLine("notice", noticeLine(found.match.wording, found.placement), found.price, [
-    ...(canShow ? [buttonOf("link", "Show the shop's notice", showIt)] : []),
+    ...(canShow ? [buttonOf("link", "Show the shop’s notice", showIt)] : []),
     turnOffButton(found.price),
   ]);
 }

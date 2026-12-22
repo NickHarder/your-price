@@ -12,9 +12,9 @@ Moves the "set using your personal data" notice to the price and checks it signe
 
 Some prices are set for you, from what a shop knows about you. Your Price shows you when.
 
-- Finds the notice New York requires, "This price was set by an algorithm using your personal data", and Connecticut's from July 2027, on shops, delivery apps, tickets and travel.
+- Finds the notice New York requires, "This price was set by an algorithm using your personal data", and Connecticut’s from July 2027, on shops, delivery apps, tickets and travel.
 - Puts one line right under the price it is about, and says where the shop put its own: in small print, further down, or out of sight.
-- On a checkout pop-up with no price nearby, shows a small banner with a button that takes you to the shop's notice.
+- On a checkout pop-up with no price nearby, shows a small banner with a button that takes you to the shop’s notice.
 - Tells you in the popup what it found on this page, and turns off for any site with one press.
 - Keeps a list of the sites that said they priced you with your data, in your browser.
 - If you turn it on: on Amazon and Walmart, loads the product again without your cookies and shows the signed-out price when it differs by at least a dollar and 2%.

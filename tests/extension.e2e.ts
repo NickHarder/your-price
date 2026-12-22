@@ -149,7 +149,7 @@ describe("Your Price, end to end", () => {
     await page.goto(DELIVERY_ADDRESS);
     await page.locator("your-price-line .line").waitFor({ timeout: 10_000 });
     expect(await wordsOf(page, "your-price-line .line")).toBe(
-      "Your Price This price was set by an algorithm using your personal data. The shop says so in small print. Show the shop's notice Turn off here",
+      "Your Price This price was set by an algorithm using your personal data. The shop says so in small print. Show the shop’s notice Turn off here",
     );
     // The line follows the price's block, so the price and the fees beside it stay together.
     const before = await page

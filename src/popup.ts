@@ -149,7 +149,7 @@ checkSwitch.addEventListener("click", () => {
       await chrome.storage.local.set({ [CHECK_KEY]: granted });
       lastCheckLine.textContent = granted
         ? "On. Open a product on Amazon or Walmart."
-        : "Chrome didn't give access to the shops, so the check stays off.";
+        : "Chrome didn’t give access to the shops, so the check stays off.";
       await draw();
     });
     return;
@@ -157,7 +157,7 @@ checkSwitch.addEventListener("click", () => {
   void (async () => {
     await chrome.storage.local.set({ [CHECK_KEY]: false });
     await chrome.permissions.remove({ origins: [...CHECK_ORIGINS] });
-    lastCheckLine.textContent = "Off. Your Price no longer loads any shop's pages.";
+    lastCheckLine.textContent = "Off. Your Price no longer loads any shop’s pages.";
     await draw();
   })();
 });
@@ -186,5 +186,5 @@ askPage().then(drawPage, () => drawPage(null));
 
 draw().catch((error: unknown) => {
   console.error("Your Price could not read its settings:", error);
-  sitesSummaryLine.textContent = "Couldn't read Your Price's settings. Try reopening.";
+  sitesSummaryLine.textContent = "Couldn’t read Your Price’s settings. Try reopening.";
 });
