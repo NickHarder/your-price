@@ -6,12 +6,14 @@
  *   ALGORITHM USING YOUR PERSONAL DATA", at, near and at the same time as the price.
  * - Connecticut, Public Act 26-130, from July 1, 2027: "THIS PRICE WAS INCREASED USING YOUR
  *   PERSONAL DATA", or substantially similar words.
+ * - The European Union's notice, in six languages, is in `automated-pricing.ts`.
  *
  * A new state's wording is one more entry in `EXACT_WORDINGS`.
  */
+import { findAutomatedPricing } from "./automated-pricing.ts";
 
 /** Which wording a notice used. */
-export type Wording = "new-york" | "connecticut" | "similar";
+export type Wording = "new-york" | "connecticut" | "similar" | "automated";
 
 /** A notice found in a block of text. */
 export interface DisclosureMatch {
@@ -63,22 +65,38 @@ const QUOTE_MARKS = new Set(['"', "'", "«", "»"]);
 /** Marks that can stand between a notice and the quotation mark round it. */
 const SENTENCE_MARKS = /[\s.,:;!]/;
 
-/** Words that, alone in one part of an address, name a page that explains policy. */
+/**
+ * Words that, alone in one part of an address, name a page that explains policy, in the languages
+ * the notices are read in.
+ */
 const POLICY_WORDS = new Set(
-  "privacy terms legal policy policies conditions disclosure disclosures tos faq faqs help".split(
-    " ",
-  ),
+  (
+    "privacy terms legal policy policies conditions disclosure disclosures tos faq faqs help " +
+    "datenschutz datenschutzerklaerung agb impressum widerruf hilfe " +
+    "confidentialite cgv cgu mentions legales aide " +
+    "privacidad condiciones terminos aviso ayuda " +
+    "condizioni termini informativa aiuto " +
+    "voorwaarden privacybeleid privacyverklaring"
+  ).split(" "),
 );
 
 /** Words that go with them: "terms-of-use", "help-center", "cookie-policy". */
 const POLICY_FILLER_WORDS = new Set(
-  "and of use service services center centre our your cookie cookies data notice statement sale support us en html htm".split(
-    " ",
-  ),
+  (
+    "and of use service services center centre our your cookie cookies data notice statement sale support us en html htm " +
+    "de fr es it nl und et y e la le les generales generale general vente utilisation politique " +
+    "politica uso venta vendita generali algemene"
+  ).split(" "),
 );
 
 /** A cheap first test: a block without these words can't hold a notice. */
-const PERSONAL_DATA = /personal\s+(?:data|information)/i;
+const NOTICE_WORDS = /personal\s+(?:data|information)|automat/i;
+
+/**
+ * The one word every notice holds, in every language it is read in: "personal data",
+ * "personalised", "personnalisé", "gepersonaliseerd". The quickest test of a page's text.
+ */
+export const NOTICE_WORD = /personn?al/i;
 
 /**
  * Fold text the way the matchers read it: lower case, curly quotes made straight, every run of
@@ -100,10 +118,10 @@ export function foldText(text: string): string {
  * Whether a text could hold a notice at all; a quick test before the real one.
  *
  * @param text - Any text.
- * @returns True when the text mentions personal data.
+ * @returns True when the text mentions personal data, or something automated and personal.
  */
 export function mightHoldDisclosure(text: string): boolean {
-  return PERSONAL_DATA.test(text);
+  return NOTICE_WORD.test(text) && NOTICE_WORDS.test(text);
 }
 
 /** The first character beside a notice that isn't a space or a sentence mark, or "". */
@@ -166,6 +184,10 @@ export function findDisclosure(blockText: string): DisclosureMatch | null {
         return { wording, start, end };
       }
     }
+  }
+  const automated = findAutomatedPricing(folded);
+  if (automated !== null) {
+    return { wording: "automated", ...automated };
   }
   const similar = SIMILAR_WORDING.exec(folded);
   if (similar === null || folded.length > LONGEST_NOTICE_BLOCK_CHARACTERS) {

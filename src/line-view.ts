@@ -24,6 +24,7 @@ const HEADLINES: Readonly<Record<Wording, string>> = {
   "new-york": "This price was set by an algorithm using your personal data.",
   connecticut: "This price was increased using your personal data.",
   similar: "The shop says this price was set using your personal data.",
+  automated: "The shop says this price was personalized by an automated decision.",
 };
 
 /** Where the shop put its notice, in a sentence. */
@@ -56,6 +57,9 @@ export function noticeLine(wording: Wording, placement: Placement): LineView {
  * @returns The banner's sentence.
  */
 export function bannerText(wording: Wording): string {
+  if (wording === "automated") {
+    return "This page says a price here was personalized by an automated decision.";
+  }
   return wording === "connecticut"
     ? "This page says a price here was increased using your personal data."
     : "This page says a price here was set using your personal data.";
@@ -88,7 +92,14 @@ export const SHOP_NAMES: Readonly<Record<Shop, string>> = {
 };
 
 /** How the last signed-out check went, as the popup keeps it. */
-export type CheckOutcome = "same" | "close" | "different" | "unreadable" | "failed" | "seller";
+export type CheckOutcome =
+  | "same"
+  | "close"
+  | "different"
+  | "unreadable"
+  | "failed"
+  | "seller"
+  | "currency";
 
 /**
  * The popup's sentence on the last signed-out check.
@@ -110,6 +121,8 @@ export function lastCheckText(shop: Shop, outcome: CheckOutcome): string {
       return `Last check, ${shopName}: the signed-out page wasn’t a product page, so nothing shown.`;
     case "seller":
       return `Last check, ${shopName}: this link picks one seller, so nothing compared.`;
+    case "currency":
+      return `Last check, ${shopName}: your price isn’t in US dollars, so nothing compared.`;
     case "failed":
       return `Last check, ${shopName}: couldn’t load the signed-out page.`;
   }
@@ -155,11 +168,11 @@ export function siteLine(site: SiteRecord): SiteLine {
  */
 export function sitesSummary(siteCount: number): string {
   if (siteCount === 0) {
-    return "None yet. Shops mostly show the notice to New York shoppers.";
+    return "None yet. New York and the EU make shops say so.";
   }
   return siteCount === 1
-    ? "1 site said it priced you with your data."
-    : `${siteCount} sites said they priced you with your data.`;
+    ? "1 site said it set a price for you."
+    : `${siteCount} sites said they set a price for you.`;
 }
 
 /** What the popup says of the page it was opened on. */
@@ -171,9 +184,9 @@ export interface PageView {
 
 /** Where a notice is on the page the popup was opened on. */
 const PAGE_NOTICE: Readonly<Record<Placement, string>> = {
-  "near-price": "This page says it priced you with your data, next to the price.",
-  "small-print": "This page says it priced you with your data, in small print.",
-  elsewhere: "This page says it priced you with your data, away from the price.",
+  "near-price": "This page says a price was set for you, next to the price.",
+  "small-print": "This page says a price was set for you, in small print.",
+  elsewhere: "This page says a price was set for you, away from the price.",
   hidden: "This page holds a pricing notice, out of sight.",
 };
 

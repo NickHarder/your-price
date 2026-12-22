@@ -7,7 +7,7 @@
  * gives that access back.
  */
 import { type CheckOutcome, lastCheckText, pageView, siteLine, sitesSummary } from "./line-view.ts";
-import type { PageRequest, PageStatus } from "./messages.ts";
+import type { FrameRequest, PageRequest, PageStatus } from "./messages.ts";
 import type { Shop } from "./product-page.ts";
 import { LAST_CHECK_KEY } from "./session-keys.ts";
 import { CHECK_KEY, CHECK_ORIGINS, checkOnFrom, NOTICES_KEY, noticesOnFrom } from "./settings.ts";
@@ -62,7 +62,7 @@ function hasShopAccess(): Promise<boolean> {
   return chrome.permissions.contains({ origins: [...CHECK_ORIGINS] });
 }
 
-/** Ask the page in front what it holds, or null when Your Price doesn't run there. */
+/** Ask the page in front, then its frames, what it holds; null when Your Price doesn't run there. */
 async function askPage(turnSite?: "off" | "on"): Promise<PageStatus | null> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined) {
@@ -73,7 +73,16 @@ async function askPage(turnSite?: "off" | "on"): Promise<PageStatus | null> {
     ...(turnSite === undefined ? {} : { turnSite }),
   };
   try {
-    return ((await chrome.tabs.sendMessage(tab.id, request)) as PageStatus | undefined) ?? null;
+    const status = (await chrome.tabs.sendMessage(tab.id, request, { frameId: 0 })) as
+      | PageStatus
+      | undefined;
+    if (status === undefined || status.siteOff || status.notice !== null) {
+      return status ?? null;
+    }
+    const framed = (await chrome.tabs.sendMessage(tab.id, {
+      type: "frame-notice",
+    } satisfies FrameRequest)) as PageStatus["notice"] | undefined;
+    return { ...status, notice: framed ?? null };
   } catch {
     return null;
   }

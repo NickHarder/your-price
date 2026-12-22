@@ -1,21 +1,30 @@
 /**
- * The content script, in the top frame of every page the manifest names. It does two things, each
- * behind its own switch, and neither on a site turned off:
+ * The content script, in every page the manifest names and the frames in it, since shops put
+ * checkouts and menus in frames. It does two things, each behind its own switch, and neither on a
+ * site turned off:
  *
  * 1. It looks for a pricing notice ("This price was set by an algorithm using your personal
  *    data"), puts one line under the price it is about, or a banner when no price is near, and
  *    adds the site to the local list the popup shows. It watches what the page adds later, since
  *    checkout screens often draw the notice late.
- * 2. On Amazon and Walmart product pages, when the signed-out check is on, it compares your price
+ * 2. In the top frame of Amazon and Walmart product pages, when the signed-out check is on, it compares your price
  *    with the one a signed-out visitor sees (`signed-out-check.ts`) and says so under the price.
  *
  * It reads the page, adds its own lines in shadow roots, and sends nothing anywhere itself.
  */
 import { isPolicyPath } from "./disclosure.ts";
+import { hasRoom, isLeftOut, siteHostOf } from "./frames.ts";
 import { bannerText, checkLine, noticeLine } from "./line-view.ts";
-import type { NoticeSeen, PageRequest, PageStatus, WhyRequest } from "./messages.ts";
+import type { FrameRequest, NoticeSeen, PageRequest, PageStatus, WhyRequest } from "./messages.ts";
 import { buttonOf, drawBanner, drawLine, removeOwn } from "./own-lines.ts";
-import { type FoundNotice, findNotice, isVisible, OWN_TAG_PREFIX } from "./page-scan.ts";
+import {
+  type FoundNotice,
+  findNotice,
+  isVisible,
+  OWN_TAG_PREFIX,
+  type ScanRoot,
+  shadowRootsUnder,
+} from "./page-scan.ts";
 import { shopOfHost } from "./product-page.ts";
 import {
   CHECK_KEY,
@@ -43,6 +52,18 @@ const ADDRESS_CHECK_MILLISECONDS = 1000;
 /** How many times to put a line back that the page took away, so the two never fight. */
 const MOST_REDRAWS = 5;
 
+/**
+ * When to look again for components, after the first look: one that draws itself late changes
+ * nothing in the page round it, so no change tells of it.
+ */
+const COMPONENT_LOOKS_MILLISECONDS = [2000, 6000] as const;
+
+/** Whether this is the page itself, not a frame in it. */
+const isTopFrame = window.top === window;
+
+/** The site this page is part of. */
+const siteHost = siteHostOf(location.host, [...location.ancestorOrigins]);
+
 /** The outline put round the shop's own notice when "Show me" is pressed. */
 const SHOWN_OUTLINE = "3px solid #a1122e";
 
@@ -60,6 +81,12 @@ let bannerClosed = false;
 
 /** Whether this page was added to the list of sites; a page counts once. */
 let counted = false;
+
+/** Tells what the page changed, in the document and in every shadow root found. */
+let changeWatcher: MutationObserver | null = null;
+
+/** The shadow roots watched already. */
+const watchedShadows = new WeakSet<ShadowRoot>();
 
 /** Tells when a notice that is out of sight comes into view. */
 let sightWatcher: IntersectionObserver | null = null;
@@ -102,7 +129,7 @@ async function turnSite(isOff: boolean): Promise<void> {
   }
   const stored = await chrome.storage.local.get(OFF_SITES_KEY);
   await chrome.storage.local.set({
-    [OFF_SITES_KEY]: offSitesAfter(offSitesFrom(stored[OFF_SITES_KEY]), location.host, isOff),
+    [OFF_SITES_KEY]: offSitesAfter(offSitesFrom(stored[OFF_SITES_KEY]), siteHost, isOff),
   });
   await readSwitches();
 }
@@ -150,6 +177,7 @@ function countSite(found: FoundNotice): void {
     type: "notice-seen",
     wording: found.match.wording,
     placement: found.placement,
+    siteHost,
   };
   chrome.runtime.sendMessage(seen).catch(logged("add this site to the list"));
 }
@@ -172,9 +200,42 @@ function showNotice(found: FoundNotice, redraws = 0): void {
   sightWatcher.observe(found.element);
 }
 
-/** Look for a notice under some elements, and show the first one that tells more than what is shown. */
-function lookUnder(roots: readonly Element[]): void {
-  if (!switches.notices || switches.siteOff || isPolicyPath(location.pathname)) {
+/** What to tell the watcher to watch for. */
+const WATCHED_CHANGES: MutationObserverInit = {
+  childList: true,
+  subtree: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: ["title", "aria-label", "data-tooltip", "data-tip"],
+};
+
+/** The shadow roots under some roots that weren't known, watched from now on. */
+function newShadowsUnder(roots: readonly Element[]): ShadowRoot[] {
+  const found = roots
+    .flatMap((root) => shadowRootsUnder(root))
+    .filter((shadow) => !watchedShadows.has(shadow));
+  for (const shadow of found) {
+    watchedShadows.add(shadow);
+    changeWatcher?.observe(shadow, WATCHED_CHANGES);
+  }
+  return found;
+}
+
+/** Whether a notice is wanted on this page. */
+function wantsNotices(): boolean {
+  return switches.notices && !switches.siteOff;
+}
+
+/** Look for a notice under some elements and in the components there. */
+function lookUnder(elements: readonly Element[]): void {
+  if (wantsNotices()) {
+    lookIn([...elements, ...newShadowsUnder(elements)]);
+  }
+}
+
+/** Look for a notice in some roots, and show the first one that tells more than what is shown. */
+function lookIn(roots: readonly ScanRoot[]): void {
+  if (!wantsNotices() || isPolicyPath(location.pathname)) {
     return;
   }
   // A line stays while its notice does; only a banner or a hidden notice can be bettered.
@@ -240,8 +301,8 @@ function watchPage(): void {
     keepShown();
     lookUnder(outermost);
   };
-  new MutationObserver((records) => {
-    if (!switches.notices || switches.siteOff) {
+  changeWatcher = new MutationObserver((records) => {
+    if (!wantsNotices()) {
       return;
     }
     const sizeBefore = changed.size;
@@ -278,19 +339,19 @@ function watchPage(): void {
       readChanges,
       Math.max(0, Math.min(MUTATION_QUIET_MILLISECONDS, longestLeft)),
     );
-    // The whole document, since some shops swap the body itself when they change page.
-  }).observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ["title", "aria-label", "data-tooltip", "data-tip"],
   });
+  // The whole document, since some shops swap the body itself when they change page.
+  changeWatcher.observe(document.documentElement, WATCHED_CHANGES);
 }
 
 /** Compare this page's price with the signed-out one, once the page is in front, and say so. */
 async function checkThisPage(): Promise<void> {
-  if (!switches.check || switches.siteOff || shopOfHost(location.hostname) === null) {
+  if (
+    !isTopFrame ||
+    !switches.check ||
+    switches.siteOff ||
+    shopOfHost(location.hostname) === null
+  ) {
     return;
   }
   if (document.hidden) {
@@ -340,7 +401,8 @@ function applySwitches(next: typeof switches): void {
   if (!noticesOn) {
     clearNotice();
   } else if (!before.notices || before.siteOff) {
-    lookUnder([document.body]);
+    newShadowsUnder([document.body]); // Watched from now on.
+    lookIn([document.body, ...shadowRootsUnder(document.body)]);
   }
   if (!checkOn) {
     removeOwn("check");
@@ -355,20 +417,26 @@ async function readSwitches(): Promise<void> {
   applySwitches({
     notices: noticesOnFrom(stored[NOTICES_KEY]),
     check: checkOnFrom(stored[CHECK_KEY]),
-    siteOff: offSitesFrom(stored[OFF_SITES_KEY]).includes(location.host),
+    siteOff: offSitesFrom(stored[OFF_SITES_KEY]).includes(siteHost),
   });
 }
 
 /** Answer the popup: what this page holds, after turning the site off or on if it asks. */
 function answerPopup(): void {
   chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
-    const request = message as Partial<PageRequest> | null;
-    if (request?.type !== "page-status") {
+    const request = message as Partial<PageRequest> | FrameRequest | null;
+    if (request?.type === "frame-notice") {
+      if (!isTopFrame && shown?.drawn != null) {
+        reply(shown.notice.placement);
+      }
+      return false;
+    }
+    if (request?.type !== "page-status" || !isTopFrame) {
       return false;
     }
     const answer = (): void => {
       reply({
-        host: location.host,
+        host: siteHost,
         siteOff: switches.siteOff,
         notice: shown?.notice.placement ?? null,
       } satisfies PageStatus);
@@ -389,8 +457,15 @@ function start(): void {
   const takeUp = (): void => {
     readSwitches().catch(logged("read its settings"));
   };
-  takeUp();
   watchPage();
+  takeUp();
+  for (const wait of COMPONENT_LOOKS_MILLISECONDS) {
+    setTimeout(() => {
+      if (wantsNotices()) {
+        lookIn(newShadowsUnder([document.body]));
+      }
+    }, wait);
+  }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (
       area === "local" &&
@@ -400,15 +475,30 @@ function start(): void {
       takeUp();
     }
   });
-  if (shopOfHost(location.hostname) !== null) {
+  if (isTopFrame && shopOfHost(location.hostname) !== null) {
     followAddressChanges();
   }
 }
 
-if (document.body !== null) {
+/** Whether Your Price stays out of this frame: the manifest leaves out the site it is in. */
+function isFrameLeftOut(): boolean {
+  const excluded = chrome.runtime.getManifest().content_scripts?.[0]?.exclude_matches ?? [];
+  return !isTopFrame && isLeftOut(siteHost, excluded);
+}
+
+/** Start now, or for a frame too small to show a person anything, once it has grown. */
+function startWithRoom(): void {
+  if (isTopFrame || hasRoom(window.innerWidth, window.innerHeight)) {
+    start();
+  } else {
+    window.addEventListener("resize", startWithRoom, { once: true });
+  }
+}
+
+if (document.body !== null && !isFrameLeftOut()) {
   answerPopup();
   const startSoon = (): void => {
-    setTimeout(start, SETTLE_MILLISECONDS);
+    setTimeout(startWithRoom, SETTLE_MILLISECONDS);
   };
   if (document.readyState === "complete") {
     startSoon();

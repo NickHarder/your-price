@@ -31,12 +31,19 @@ export interface NoticeSeen {
   readonly type: "notice-seen";
   readonly wording: Wording;
   readonly placement: Placement;
+  /** The host of the site the page is part of: the outermost page's, when the notice is in a frame. */
+  readonly siteHost: string;
 }
 
 /** The popup asks about the page, and may turn its site off or on first. */
 export interface PageRequest {
   readonly type: "page-status";
   readonly turnSite?: "off" | "on";
+}
+
+/** The popup asks the page's frames for a notice. Only a frame that shows one answers, with its place. */
+export interface FrameRequest {
+  readonly type: "frame-notice";
 }
 
 /** What the page says of itself to the popup. */

@@ -192,9 +192,7 @@ describe("Your Price, end to end", () => {
 
   it("lists the site in the popup, which passes axe", async () => {
     const popup = await openPopup();
-    expect(await wordsOf(popup, "#sites-summary")).toBe(
-      "1 site said it priced you with your data.",
-    );
+    expect(await wordsOf(popup, "#sites-summary")).toBe("1 site said it set a price for you.");
     expect(await wordsOf(popup, "#sites-list .site-name")).toBe("order.example-eats.test");
     // Seen twice: the store page, then the checkout, where it was away from any price.
     expect(await wordsOf(popup, "#sites-list .site-detail")).toMatch(

@@ -6,6 +6,7 @@
 import { type Comparison, comparePrices } from "./comparison.ts";
 import type { CheckOutcome } from "./line-view.ts";
 import type { SignedOutReply, SignedOutRequest } from "./messages.ts";
+import { isOtherCurrency } from "./money.ts";
 import { isVisible } from "./page-scan.ts";
 import { picksSeller, priceAnchorOf, readProductPage, type Shop } from "./product-page.ts";
 import { LAST_CHECK_KEY, signedOutCacheKey } from "./session-keys.ts";
@@ -90,10 +91,17 @@ function rememberCheck(shop: Shop, outcome: CheckOutcome): Promise<void> {
 export async function checkSignedOut(): Promise<CheckResult | null> {
   const address = location.href;
   const reading = readProductPage(document, address);
-  if (reading === null || reading.priceFrom !== "page") {
+  if (reading === null) {
     return null;
   }
   const shownPrice = priceAnchorOf(document, reading.shop);
+  if (reading.priceFrom !== "page") {
+    // Signed out, the shop shows US dollars, and two currencies can't be compared.
+    if (shownPrice !== null && isOtherCurrency(shownPrice.textContent ?? "")) {
+      await rememberCheck(reading.shop, "currency");
+    }
+    return null;
+  }
   if (shownPrice === null || !isVisible(shownPrice)) {
     return null;
   }
