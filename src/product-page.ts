@@ -21,6 +21,8 @@ export interface ProductReading {
   readonly priceCents: number | null;
   /** Where the price was read: the price shown, or the page's structured data. */
   readonly priceFrom: "page" | "data" | null;
+  /** Who sells it at that price, or null when the page doesn't say. */
+  readonly seller: string | null;
   /** The page's address without its query or fragment, to link back from the popup. */
   readonly address: string;
 }
@@ -52,6 +54,10 @@ const SHOP_SELECTORS: Readonly<
     prices: ["[itemprop='price']"],
   },
 };
+
+/** Where Amazon names the seller of the price shown. Walmart's is left unread. */
+const SELLER_SELECTOR =
+  "#merchantInfoFeature_feature_div .offer-display-feature-text-message, #sellerProfileTriggerId";
 
 /** Return the shop of a host, or null for a host Your Price does not read. */
 export function shopOfHost(host: string): Shop | null {
@@ -260,6 +266,7 @@ export function readProductPage(page: Document, pageAddress: string): ProductRea
     title,
     priceCents,
     priceFrom: shownCents !== null ? "page" : priceCents !== null ? "data" : null,
+    seller: wordsOf(page.querySelector(SELLER_SELECTOR)) || null,
     address: product.address,
   };
 }

@@ -12,6 +12,7 @@
  * a notice to its price goes through them.
  */
 import {
+  BLOCK_MARK,
   type DisclosureMatch,
   findDisclosure,
   LONGEST_BLOCK_READ_CHARACTERS,
@@ -200,20 +201,28 @@ function isSkipped(element: Element): boolean {
 }
 
 /**
- * A block's words as a person reads them: a space where a line breaks or a block starts, and
- * nothing from scripts or styles. `textContent` alone runs "ALGORITHM<br>USING" together.
+ * A block's words as a person reads them: a space where a line breaks, `BLOCK_MARK` between a
+ * block's words and the next's, and nothing from scripts or styles. `textContent` alone runs
+ * "ALGORITHM<br>USING" together, and a notice into the button after it.
  */
 function wordsOfBlock(block: Element): string {
   let words = "";
+  let lastBlock: Element | null = null;
   const walker = block.ownerDocument.createTreeWalker(
     block,
     NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
   );
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const parent = node.parentElement;
     if (node instanceof Element) {
-      words += INLINE_TAGS.has(node.tagName) ? "" : " ";
-    } else if (node.parentElement === null || !SKIPPED_TAGS.has(node.parentElement.tagName)) {
-      words += node.nodeValue ?? "";
+      words += node.tagName === "BR" ? " " : "";
+    } else if (parent !== null && !SKIPPED_TAGS.has(parent.tagName) && node.nodeValue?.trim()) {
+      const ownBlock = blockOf(parent);
+      words += lastBlock === null || lastBlock === ownBlock ? "" : ` ${BLOCK_MARK} `;
+      words += node.nodeValue;
+      lastBlock = ownBlock;
+    } else {
+      words += " ";
     }
     if (words.length > LONGEST_BLOCK_READ_CHARACTERS * 4) {
       return "";

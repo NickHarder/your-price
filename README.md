@@ -29,7 +29,8 @@ device.
   with no cookies; the content script reads that price the way it reads yours (one
   reader for both). It shows a difference only when it is at least $1 and 2%, and only after a second
   load, three seconds later, agrees: "Signed out, this shows $41.99. You see $43.99." with a "Why prices differ" link.
-  The same price says so quietly. A robot check or any page it can't read says nothing.
+  On Amazon, two
+  different sellers' prices are never compared. The same price says so quietly. A robot check or any page it can't read says nothing.
 
 The plan it carries out is [Your Price: plan](https://claude.ai/artifact/G9kixb5JJdiKNDuMZemwfM).
 

@@ -8,8 +8,8 @@
  *   for the listing's YouTube video: a delivery order's total ("Is this your price, or
  *   everyone's?"), then the camera goes down into its 9-pixel print until the notice fills the
  *   frame ("It says so in the small print."); the subtract, which cuts the old total in two and
- *   brings in the one with Your Price's line ("See when a price is about you."); the signed-out
- *   check; where it works; the end card.
+ *   brings in the one with Your Price's line ("See when a price is about you."), whose button is pressed and leads to the shop's own words;
+ *   the signed-out check; where it works; the end card.
  * - `promo-video.mp4`: 15 seconds, 1280x720, with music, for X and LinkedIn: the small print, the
  *   subtract, the end card.
  * - `promo-short.mp4`: the same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok.
@@ -38,6 +38,9 @@ import {
   familyStageCss,
   film,
   flownIn,
+  pointerPath,
+  pointerPresses,
+  pointerSvg,
   poppedIn,
   type StageAnimation,
   sceneShown,
@@ -140,7 +143,15 @@ const UPRIGHT_CUT: Cut = {
 };
 
 /** The swap scene's moments, in seconds from its start in the trailer. */
-const SWAP_MOMENTS = { subtract: 0.6, after: 1.2, sub: 3.2 } as const;
+const SWAP_MOMENTS = {
+  subtract: 0.6,
+  after: 1.2,
+  sub: 2.8,
+  pointer: 3.6,
+  press: 4.7,
+  jump: 4.9,
+  landed: 5.7,
+} as const;
 
 /** How long `flownIn` and `slammedIn` take to land, in seconds (`tools/promo-stage.ts`). */
 const FLY_IN_SECONDS = 0.5;
@@ -238,12 +249,50 @@ function orderHtml(layout: Layout): string {
     </div></div>`;
 }
 
-/** The total's picture, centred, before or after. */
-function totalHtml(id: string, picture: Buffer, layout: Layout, hidden: boolean): string {
+/** The total's picture, centred. */
+function totalHtml(id: string, picture: Buffer, layout: Layout): string {
   const { top, width } = layout.total;
   return `<img class="at window" id="${id}" src="${dataAddressOf(picture, "image/png")}" alt=""
-    style="left:${(layout.width - width) / 2}px;top:${top}px;width:${width}px${hidden ? ";opacity:0" : ""}">`;
+    style="left:${(layout.width - width) / 2}px;top:${top}px;width:${width}px">`;
 }
+
+/** The total with Your Price's line, in a window that can go on down to the small print. */
+function totalAfterHtml(layout: Layout): string {
+  const { top, width } = layout.total;
+  const size = cssSizeOf(shots.totalAfter);
+  const picture = (id: string, bytes: Buffer): string =>
+    `<img id="${id}" src="${dataAddressOf(bytes, "image/png")}" alt="" style="position:absolute;left:0;top:0;width:100%">`;
+  return `<div class="at window" id="swap-after" style="left:${(layout.width - width) / 2}px;top:${top}px;width:${width}px;height:${(size.height * width) / size.width}px;overflow:hidden;opacity:0">
+    <div id="swap-page" style="position:absolute;inset:0;transform-origin:0 0">
+      ${picture("swap-print", shots.toPrint)}${picture("swap-print-shown", shots.toPrintShown)}
+    </div></div>
+    <div class="at" id="swap-pointer" style="left:0;top:0;opacity:0"><div id="swap-pointer-press" style="transform-origin:0 0">${pointerSvg}</div></div>`;
+}
+
+/** Where the pointer's tip presses "Show the shop's notice", in stage pixels. */
+function showButtonPoint(layout: Layout): { x: number; y: number } {
+  const { top, width } = layout.total;
+  const scale = width / cssSizeOf(shots.toPrint).width;
+  const { x, y, width: buttonWidth, height } = shots.showButton;
+  return {
+    x: (layout.width - width) / 2 + (x + buttonWidth * 0.6) * scale,
+    y: top + (y + height * 0.6) * scale,
+  };
+}
+
+/** The transform that brings the end of the page, with its small print, into the window. */
+function pageAtItsEnd(layout: Layout): string {
+  const { width } = layout.total;
+  const page = cssSizeOf(shots.toPrint);
+  const view = cssSizeOf(shots.totalAfter);
+  const drawn = width / page.width;
+  const left = -(width * (JUMP_SCALE - 1)) / 2;
+  const top = (view.height - page.height * JUMP_SCALE) * drawn;
+  return `translate(${left}px, ${top}px) scale(${JUMP_SCALE})`;
+}
+
+/** How much closer the camera is on the small print once the page has jumped to it. */
+const JUMP_SCALE = 1.1;
 
 /** The picture beside the caption in the wide-only scene. */
 const SIDE_PICTURE_WIDTH = 640;
@@ -274,11 +323,12 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
   </div>
 
   <div class="scene" id="swap">
-    ${totalHtml("swap-before", shots.totalBefore, layout, false)}
-    <div class="at" id="swap-camera" style="inset:0">${totalHtml("swap-after", shots.totalAfter, layout, true)}</div>
+    ${totalHtml("swap-before", shots.totalBefore, layout)}
+    ${totalAfterHtml(layout)}
     ${subtractStrokeHtml("swap-stroke", BRAND, strokeBox)}
     ${caption("swap-caption", "See when a price is about you.")}
-    <div class="at centered sub pop" id="swap-sub" style="top:${layout.subTop}px">The shop\u2019s own notice, right under the price.</div>
+    <div class="at centered sub pop" id="swap-sub" style="top:${layout.subTop}px"><span id="swap-sub-line">The shop\u2019s own notice, right under the price.</span></div>
+    <div class="at centered sub" id="swap-jump" style="top:${layout.subTop}px;opacity:0">One press takes you to the shop\u2019s own words.</div>
   </div>
 
   ${
@@ -289,7 +339,7 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
       <div class="caption pop" id="control-caption" style="padding:0">Check the <span style="white-space:nowrap">signed-out</span> price.</div>
       <div class="sub pop" id="control-sub" style="padding:0;margin-top:28px">On Amazon and Walmart. Off until you turn it on.</div>
     </div>
-    <div class="at window pop" id="control-panel" style="left:${SIDE_PICTURE_LEFT}px;top:80px;width:${SIDE_PICTURE_WIDTH}px;overflow:hidden"><img id="control-picture" src="${dataAddressOf(shots.productWithCheck, "image/png")}" style="display:block;width:100%" alt=""></div>
+    <div class="at window pop" id="control-panel" style="left:${SIDE_PICTURE_LEFT}px;top:52px;width:${SIDE_PICTURE_WIDTH}px;overflow:hidden"><img id="control-picture" src="${dataAddressOf(shots.productWithCheck, "image/png")}" style="display:block;width:100%" alt=""></div>
   </div>
 
   <div class="scene" id="sites">
@@ -353,23 +403,37 @@ function animationsOf(cut: Cut): StageAnimation[] {
       const landsAt = at(SWAP_MOMENTS.after) + FLY_IN_SECONDS;
       animations.push(slammedIn("#swap-caption", landsAt - SLAM_SECONDS));
       animations.push(poppedIn("#swap-sub", at(SWAP_MOMENTS.sub)));
-      // Then the camera goes in on the line itself, so its words can be read.
-      const cameraStarts = at(SWAP_MOMENTS.sub) + 1;
+      // Then its button is pressed, and the page goes down to the notice it found.
+      const point = showButtonPoint(layout);
+      const pressAt = at(SWAP_MOMENTS.press);
+      const jumpAt = at(SWAP_MOMENTS.jump);
+      const landedAt = at(SWAP_MOMENTS.landed);
       animations.push(
-        cameraMovedIn(
-          "#swap-camera",
-          cameraStarts,
-          cameraStarts + 1.6,
-          cut.upright ? { x: 50, y: 40 } : { x: 50, y: 24 },
-          1.08,
-        ),
+        pointerPath("#swap-pointer", [
+          { at: at(SWAP_MOMENTS.pointer), x: point.x + 190, y: point.y + 150, shown: false },
+          { at: at(SWAP_MOMENTS.pointer) + 0.2, x: point.x + 170, y: point.y + 130, shown: true },
+          { at: pressAt - 0.15, ...point, shown: true },
+          { at: jumpAt, ...point, shown: true },
+          { at: jumpAt + 0.2, ...point, shown: false },
+        ]),
+        pointerPresses("#swap-pointer-press", [pressAt]),
+        {
+          selector: "#swap-page",
+          keyframes: [
+            { at: jumpAt, transform: "translate(0px, 0px) scale(1)", easing: easings.glide },
+            { at: landedAt, transform: pageAtItsEnd(layout) },
+          ],
+        },
+        shownOnCut("#swap-print-shown", pressAt),
+        shownOnCut("#swap-jump", landedAt),
+        shownUntil("#swap-sub-line", startSeconds, landedAt),
       );
     }
     if (sceneName === "control") {
       animations.push(shownOnCut("#control-caption", startSeconds));
       animations.push(poppedIn("#control-panel", at(0.4), "translateY(60px) scale(.94)"));
       animations.push(poppedIn("#control-sub", at(1.8)));
-      animations.push(cameraMovedIn("#control-picture", at(2.4), at(4), { x: 25, y: 100 }, 1.24));
+      animations.push(cameraMovedIn("#control-picture", at(2.4), at(4), { x: 30, y: 60 }, 1.05));
     }
     if (sceneName === "sites") {
       animations.push(shownOnCut("#sites-caption", startSeconds));

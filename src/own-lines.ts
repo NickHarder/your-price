@@ -100,7 +100,7 @@ export function buttonOf(className: string, text: string, onPress: () => void): 
 /** What is drawn now, by kind: a selector on the page wouldn't reach a line in a shop's component. */
 const drawnHosts = new Map<string, HTMLElement>();
 
-/** A shadow host with the family's style in it. */
+/** A shadow host with the family's style in it, closed, so a page's script can't change its words. */
 function shadowHostOf(tagName: string, kind: string): { host: HTMLElement; shadow: ShadowRoot } {
   const host = document.createElement(tagName);
   host.dataset.yourPrice = kind;
@@ -113,7 +113,7 @@ function shadowHostOf(tagName: string, kind: string): { host: HTMLElement; shado
   ] as const) {
     host.style.setProperty(property, value, "important");
   }
-  const shadow = host.attachShadow({ mode: "open" });
+  const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = OWN_STYLE;
   shadow.append(style);

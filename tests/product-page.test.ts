@@ -36,6 +36,7 @@ describe("product pages", () => {
       title: "Example Headphones",
       priceCents: 4399,
       priceFrom: "page",
+      seller: null,
       address: "https://www.amazon.com/Example/dp/B0EXAMPLE1",
     });
   });
@@ -55,6 +56,13 @@ describe("product pages", () => {
       ${AMAZON_PAGE}`);
     expect(readProductPage(page, "https://www.amazon.com/dp/B0EXAMPLE1")?.priceCents).toBe(4399);
     expect(priceAnchorOf(page, "amazon")?.className).toBe("a-price priceToPay");
+  });
+
+  it("reads who sells it on Amazon", () => {
+    const page = pageOf(
+      `${AMAZON_PAGE}<div id="merchantInfoFeature_feature_div"><span class="offer-display-feature-text-message"> Woot </span></div>`,
+    );
+    expect(readProductPage(page, "https://www.amazon.com/dp/B0EXAMPLE1")?.seller).toBe("Woot");
   });
 
   it("never reads another currency's amount as dollars", () => {

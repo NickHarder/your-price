@@ -215,7 +215,7 @@ describe("Your Price, end to end", () => {
     await page.goto(PRODUCT_ADDRESS);
     await page.locator("your-price-line .line").waitFor({ timeout: 20_000 });
     expect(await wordsOf(page, "your-price-line .line")).toBe(
-      "Your Price Signed out, this shows $41.99. You see $43.99. Why prices differ Turn off here",
+      "Your Price Signed out, this shows $41.99. You see $43.99. A delivery address or member price can do this. Why prices differ Turn off here",
     );
     expect(signedOutLoads).toBe(2);
     await popup.reload();

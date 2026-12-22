@@ -141,3 +141,46 @@ describe("pricing notices", () => {
     expect(isPolicyPath("/dp/B00I8G7PVK")).toBe(false);
   });
 });
+
+describe("a notice given, and one only mentioned", () => {
+  const N = "THIS PRICE WAS SET BY AN ALGORITHM USING YOUR PERSONAL DATA";
+
+  it.each([
+    `${N}`,
+    `* ${N}`,
+    `Note: ${N}.`,
+    `Total $43.99 ${N}`,
+    `NY: ${N}`,
+    `New York residents: ${N}`,
+    `Notice for New York customers: ${N}.`,
+    `Delivery fee $1.99. ${N}. Terms apply.`,
+    `Fees vary. New York law requires us to say: ${N}`,
+    `This price was set by an algorithm using your personal data. Learn more`,
+    `${N} Learn more`,
+    `${N} ⓘ`,
+    `This price was set by an algorithm using your personal data, as required by New York law.`,
+    `Required by New York law: ${N}`,
+    `Pursuant to New York law, we tell you: ${N}`,
+    `¶ Place order ¶ ${N} ¶ OK`,
+    `This price was set ¶ by an algorithm using your personal data`,
+  ])("finds: %s", (words) => {
+    expect(findDisclosure(words)).not.toBeNull();
+  });
+
+  it.each([
+    `New York now requires businesses to display: ${N}.`,
+    `Retailers have to show the label ${N} near the price.`,
+    `Look for ${N} at checkout.`,
+    `${N} is the new label New Yorkers will see online.`,
+    `The law's label reads: ${N}`,
+    `What does ${N} mean?`,
+    `Instacart shoppers in New York now see ${N}, and many are upset.`,
+    `Have you seen ${N} on your DoorDash order?`,
+    `Why does it say this price was set by an algorithm using your personal data`,
+    `Shoppers were told that the price was set using their personal data. The price was increased using personal data, critics say.`,
+    `Our prices are set using personal data analysis tools sold to retailers.`,
+    `We built software so your prices are adjusted based on personal data`,
+  ])("passes over: %s", (words) => {
+    expect(findDisclosure(words)).toBeNull();
+  });
+});

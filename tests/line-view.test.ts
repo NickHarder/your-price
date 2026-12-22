@@ -94,7 +94,7 @@ describe("the popup's words", () => {
       site: { label: "On example-eats.com", isOn: true },
     });
     expect(pageView({ host: "a.test", siteOff: false, notice: null }).text).toBe(
-      "No pricing notice on this page.",
+      "No pricing notice on this page. Not every shop has to give one.",
     );
     expect(pageView({ host: "a.test", siteOff: true, notice: null })).toEqual({
       text: "Off on this site.",

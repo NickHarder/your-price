@@ -7,7 +7,8 @@
  * Run: `node tools/build-extension.ts` (or `npm run build`).
  *
  * With `YOUR_PRICE_GRANT_SHOPS=1`, the end-to-end test's build: the shops the signed-out check
- * loads are granted in the manifest, since a test browser can't answer Chrome's permission prompt.
+ * loads are granted in the manifest, since a test browser can't answer Chrome's permission prompt,
+ * and Your Price's shadow roots are open, since the test can't read a closed one.
  * Never ship that build.
  */
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -38,6 +39,15 @@ async function bundleScript(entryFileName: string, builtFileName: string): Promi
   }
 }
 
+/** The content script with Your Price's shadow roots open, for a test or a screenshot to read. */
+function withOpenShadows(script: string): string {
+  const opened = script.replace('mode: "closed"', 'mode: "open"');
+  if (opened === script) {
+    throw new Error("the content script has no closed shadow root to open");
+  }
+  return opened;
+}
+
 /** Write `dist/` from `src/`. */
 async function main(): Promise<void> {
   rmSync(BUILT_EXTENSION_FOLDER, { recursive: true, force: true });
@@ -58,6 +68,10 @@ async function main(): Promise<void> {
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   }
   await bundleScript("content-script.ts", "content-script.js");
+  if (process.env.YOUR_PRICE_GRANT_SHOPS === "1") {
+    const scriptPath = join(BUILT_EXTENSION_FOLDER, "content-script.js");
+    writeFileSync(scriptPath, withOpenShadows(readFileSync(scriptPath, "utf8")));
+  }
   await bundleScript("popup.ts", "popup.js");
   await bundleScript("background.ts", "background.js");
   cpSync(join(SOURCE_FOLDER, "icons"), join(BUILT_EXTENSION_FOLDER, "icons"), {

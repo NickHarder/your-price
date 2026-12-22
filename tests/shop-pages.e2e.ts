@@ -86,6 +86,18 @@ const COMPONENTS_PAGE = `<!doctype html><html lang="en"><head><title>Basket</tit
 /** A product whose signed-out price differs, for the "Why prices differ" button. */
 const DIFFERENT_ADDRESS = "https://www.walmart.com/ip/Lamp/1000003";
 
+/** An Amazon product that another seller has when signed out, at another price. */
+const TWO_SELLERS_ADDRESS = "https://www.amazon.com/dp/B0EXAMPLE9";
+
+/** That product's page. */
+function sellerPage(price: string, seller: string): string {
+  return `<!doctype html><html lang="en"><head><title>Earbuds</title></head><body><main>
+    <h1 id="productTitle">Earbuds</h1>
+    <div id="corePriceDisplay_desktop_feature_div"><span class="a-price priceToPay"><span class="a-offscreen">${price}</span></span></div>
+    <div id="merchantInfoFeature_feature_div"><span class="offer-display-feature-text-message">${seller}</span></div>
+  </main></body></html>`;
+}
+
 let context: BrowserContext;
 let extensionId: string;
 
@@ -121,7 +133,15 @@ beforeAll(async () => {
       body: walmartPage(signedIn ? "$1043.99" : "$999.00"),
     });
   });
+  await context.route(TWO_SELLERS_ADDRESS, async (route) => {
+    const signedIn = ((await route.request().allHeaders()).cookie ?? "").includes("session=");
+    await route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: signedIn ? sellerPage("$60.00", "Woot") : sellerPage("$50.00", "6ave"),
+    });
+  });
   await context.addCookies([
+    { name: "session", value: "made-up", domain: ".amazon.com", path: "/", secure: true },
     { name: "session", value: "made-up", domain: ".walmart.com", path: "/", secure: true },
   ]);
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
@@ -293,6 +313,25 @@ describe("Your Price on pages that misbehave", () => {
     // For a moment the page shows the kettle's $20.00 at the $50.00 toaster's address.
     await page.waitForTimeout(6500);
     expect(await line.count()).toBe(0);
+    await page.close();
+  });
+
+  it("says nothing of two sellers' prices, and why in the popup", async () => {
+    const page = await open(TWO_SELLERS_ADDRESS);
+    const popup = await context.newPage();
+    await page.bringToFront();
+    await expect
+      .poll(
+        async () => {
+          await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+          await popup.waitForTimeout(200);
+          return wordsOf(popup, "#last-check");
+        },
+        { timeout: 15_000, interval: 700 },
+      )
+      .toBe("Last check, Amazon: another seller’s price shows signed out, so nothing compared.");
+    expect(await page.locator(LINE).count()).toBe(0);
+    await popup.close();
     await page.close();
   });
 
