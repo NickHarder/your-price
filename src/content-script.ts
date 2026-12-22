@@ -7,8 +7,9 @@
  *    data"), puts one line under the price it is about, or a banner when no price is near, and
  *    adds the site to the local list the popup shows. It watches what the page adds later, since
  *    checkout screens often draw the notice late.
- * 2. In the top frame of Amazon and Walmart product pages, when the signed-out check is on, it compares your price
- *    with the one a signed-out visitor sees (`signed-out-check.ts`) and says so under the price.
+ * 2. In the top frame of Amazon and Walmart product pages, when the signed-out check is on, it
+ *    compares your price with the one a signed-out visitor sees (`signed-out-check.ts`) and says so
+ *    under the price.
  *
  * It reads the page, adds its own lines in shadow roots, and sends nothing anywhere itself.
  */
@@ -431,7 +432,14 @@ function answerPopup(): void {
       }
       return false;
     }
-    if (request?.type !== "page-status" || !isTopFrame) {
+    if (request?.type !== "page-status") {
+      return false;
+    }
+    if (!isTopFrame) {
+      // The page answers. In a private window nothing is stored to tell a frame, so it is told here.
+      if (request.turnSite !== undefined && chrome.extension.inIncognitoContext) {
+        applySwitches({ ...switches, siteOff: request.turnSite === "off" });
+      }
       return false;
     }
     const answer = (): void => {

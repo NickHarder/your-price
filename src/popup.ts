@@ -73,9 +73,7 @@ async function askPage(turnSite?: "off" | "on"): Promise<PageStatus | null> {
     ...(turnSite === undefined ? {} : { turnSite }),
   };
   try {
-    const status = (await chrome.tabs.sendMessage(tab.id, request, { frameId: 0 })) as
-      | PageStatus
-      | undefined;
+    const status = (await chrome.tabs.sendMessage(tab.id, request)) as PageStatus | undefined;
     if (status === undefined || status.siteOff || status.notice !== null) {
       return status ?? null;
     }
