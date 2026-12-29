@@ -7,11 +7,18 @@
  * only while Chrome has given the extension access to that shop (an optional permission the popup
  * asks for when the check is turned on).
  */
+import type { Wording } from "./disclosure.ts";
 import type { NoticeSeen, SignedOutReply, SignedOutRequest, WhyRequest } from "./messages.ts";
 import { readProductAddress } from "./product-page.ts";
 import { CHECK_KEY } from "./settings.ts";
 import { readableProductAddress } from "./signed-out-address.ts";
-import { SITES_KEY, sitesAfter, sitesFrom } from "./sites.ts";
+import {
+  type Placement,
+  SITES_KEY,
+  sitesAfter,
+  sitesFrom,
+  verifiedNoticeSighting,
+} from "./sites.ts";
 
 /** The largest page read, in characters; a bigger answer isn't a product page. */
 const LARGEST_PAGE_CHARACTERS = 6_000_000;
@@ -37,16 +44,17 @@ chrome.permissions.onRemoved.addListener(() => {
 let lastListWrite: Promise<void> = Promise.resolve();
 
 /** Add a site to the list, after any site being added now. */
-function addSite(host: string, seen: NoticeSeen): void {
+function addSite(sighting: {
+  readonly host: string;
+  readonly wording: Wording;
+  readonly placement: Placement;
+}): void {
   lastListWrite = lastListWrite
     .then(async () => {
       const stored = await chrome.storage.local.get(SITES_KEY);
-      const { wording, placement } = seen;
       await chrome.storage.local.set({
         [SITES_KEY]: sitesAfter(sitesFrom(stored[SITES_KEY]), {
-          host,
-          wording,
-          placement,
+          ...sighting,
           at: Date.now(),
         }),
       });
@@ -96,13 +104,14 @@ async function loadSignedOut(address: string): Promise<SignedOutReply> {
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  if (sender.id !== chrome.runtime.id) {
+    return false;
+  }
   const request = message as SignedOutRequest | WhyRequest | NoticeSeen | null;
   if (request?.type === "notice-seen") {
-    // Never from a private window. A page's own host is the one Chrome says the message came from;
-    // a frame names the site it is in.
-    const address = sender.frameId === 0 ? sender.url : `https://${request.siteHost}/`;
-    if (address !== undefined && URL.canParse(address) && sender.tab?.incognito === false) {
-      addSite(new URL(address).host, request);
+    const sighting = verifiedNoticeSighting(message, sender, chrome.runtime.id);
+    if (sighting !== null) {
+      addSite(sighting);
     }
     return false;
   }
