@@ -424,7 +424,10 @@ async function readSwitches(): Promise<void> {
 
 /** Answer the popup: what this page holds, after turning the site off or on if it asks. */
 function answerPopup(): void {
-  chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
+  chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+    if (sender.id !== chrome.runtime.id) {
+      return false;
+    }
     const request = message as Partial<PageRequest> | FrameRequest | null;
     if (request?.type === "frame-notice") {
       if (!isTopFrame && shown?.drawn != null) {

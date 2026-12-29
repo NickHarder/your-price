@@ -4,7 +4,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { MOST_SITES_KEPT, siteNameOf, sitesAfter, sitesFrom } from "../src/sites.ts";
+import {
+  MOST_SITES_KEPT,
+  siteNameOf,
+  sitesAfter,
+  sitesFrom,
+  verifiedNoticeSighting,
+} from "../src/sites.ts";
 
 describe("the sites list", () => {
   it("adds a site, then counts it again without a second entry", () => {
@@ -80,5 +86,179 @@ describe("the sites list", () => {
 
   it("names a site without www", () => {
     expect(siteNameOf("www.ubereats.com")).toBe("ubereats.com");
+  });
+});
+
+describe("verifiedNoticeSighting", () => {
+  const runtimeId = "extension-id";
+
+  it("rejects messages whose sender id does not match this extension", () => {
+    expect(
+      verifiedNoticeSighting(
+        {
+          type: "notice-seen",
+          wording: "new-york",
+          placement: "near-price",
+          siteHost: "shop.example",
+        },
+        {
+          id: "other-extension-id",
+          frameId: 0,
+          url: "https://shop.example/product",
+          tab: { url: "https://shop.example/product", incognito: false },
+        },
+        runtimeId,
+      ),
+    ).toBeNull();
+  });
+
+  it("derives the host from sender.url for top-frame messages", () => {
+    expect(
+      verifiedNoticeSighting(
+        {
+          type: "notice-seen",
+          wording: "new-york",
+          placement: "near-price",
+          siteHost: "ignored.example",
+        },
+        {
+          id: runtimeId,
+          frameId: 0,
+          url: "https://shop.example/product?id=1",
+          tab: { url: "https://other.example/page", incognito: false },
+        },
+        runtimeId,
+      ),
+    ).toEqual({
+      host: "shop.example",
+      wording: "new-york",
+      placement: "near-price",
+    });
+  });
+
+  it("ignores message.siteHost and derives host from sender.tab.url for child frames", () => {
+    expect(
+      verifiedNoticeSighting(
+        {
+          type: "notice-seen",
+          wording: "connecticut",
+          placement: "small-print",
+          siteHost: "poisoned.example",
+        },
+        {
+          id: runtimeId,
+          frameId: 4,
+          url: "https://checkout-widget.example/embed",
+          tab: { url: "https://shop.example/checkout", incognito: false },
+        },
+        runtimeId,
+      ),
+    ).toEqual({
+      host: "shop.example",
+      wording: "connecticut",
+      placement: "small-print",
+    });
+  });
+
+  it("rejects private windows, missing or non-HTTP(S) URLs, and invalid payloads", () => {
+    const validMessage = {
+      type: "notice-seen",
+      wording: "similar",
+      placement: "elsewhere",
+      siteHost: "shop.example",
+    };
+
+    expect(
+      verifiedNoticeSighting(
+        validMessage,
+        {
+          id: runtimeId,
+          frameId: 0,
+          url: "https://shop.example/item",
+          tab: { url: "https://shop.example/item", incognito: true },
+        },
+        runtimeId,
+      ),
+    ).toBeNull();
+
+    expect(
+      verifiedNoticeSighting(
+        validMessage,
+        {
+          id: runtimeId,
+          frameId: 0,
+          url: "https://shop.example/item",
+          tab: { url: "https://shop.example/item" },
+        },
+        runtimeId,
+      ),
+    ).toBeNull();
+
+    for (const badUrl of [
+      undefined,
+      "chrome-extension://abcdefghijklmnop/popup.html",
+      "about:blank",
+      "javascript:alert(1)",
+    ]) {
+      expect(
+        verifiedNoticeSighting(
+          validMessage,
+          {
+            id: runtimeId,
+            frameId: 0,
+            url: badUrl,
+            tab: { url: badUrl, incognito: false },
+          },
+          runtimeId,
+        ),
+      ).toBeNull();
+    }
+
+    expect(
+      verifiedNoticeSighting(
+        validMessage,
+        {
+          id: runtimeId,
+          frameId: 4,
+          url: "https://widget.example/frame",
+          tab: { incognito: false },
+        },
+        runtimeId,
+      ),
+    ).toBeNull();
+
+    expect(
+      verifiedNoticeSighting(
+        {
+          type: "notice-seen",
+          wording: "not-a-wording",
+          placement: "near-price",
+        },
+        {
+          id: runtimeId,
+          frameId: 0,
+          url: "https://shop.example/item",
+          tab: { url: "https://shop.example/item", incognito: false },
+        },
+        runtimeId,
+      ),
+    ).toBeNull();
+
+    expect(
+      verifiedNoticeSighting(
+        {
+          type: "notice-seen",
+          wording: "new-york",
+          placement: "not-a-placement",
+        },
+        {
+          id: runtimeId,
+          frameId: 0,
+          url: "https://shop.example/item",
+          tab: { url: "https://shop.example/item", incognito: false },
+        },
+        runtimeId,
+      ),
+    ).toBeNull();
   });
 });

@@ -25,18 +25,69 @@ export interface SiteRecord {
   readonly timesSeen: number;
 }
 
-/** Whether a value is one of the placements. */
-function isPlacement(value: unknown): value is Placement {
+/**
+ * Whether a value is one of the placements.
+ *
+ * @param value - Value to check.
+ * @returns True when the value is a valid `Placement`.
+ */
+export function isPlacement(value: unknown): value is Placement {
   return (
     value === "near-price" || value === "small-print" || value === "elsewhere" || value === "hidden"
   );
 }
 
-/** Whether a value is one of the wordings. */
-function isWording(value: unknown): value is Wording {
+/**
+ * Whether a value is one of the wordings.
+ *
+ * @param value - Value to check.
+ * @returns True when the value is a valid `Wording`.
+ */
+export function isWording(value: unknown): value is Wording {
   return (
     value === "new-york" || value === "connecticut" || value === "similar" || value === "automated"
   );
+}
+
+/**
+ * Verify a `notice-seen` runtime message and derive the site's host from browser-trusted sender
+ * metadata rather than untrusted payload fields.
+ *
+ * @param message - The incoming runtime message payload.
+ * @param sender - Chrome's sender metadata for the message.
+ * @param runtimeId - This extension's `chrome.runtime.id`.
+ * @returns The verified host, wording, and placement, or null when the message is rejected.
+ */
+export function verifiedNoticeSighting(
+  message: unknown,
+  sender: {
+    readonly id?: string;
+    readonly frameId?: number;
+    readonly url?: string;
+    readonly tab?: { readonly url?: string; readonly incognito?: boolean };
+  },
+  runtimeId: string,
+): { readonly host: string; readonly wording: Wording; readonly placement: Placement } | null {
+  if (sender.id !== runtimeId || sender.tab?.incognito !== false) {
+    return null;
+  }
+  if (typeof message !== "object" || message === null) {
+    return null;
+  }
+  const record = message as Record<string, unknown>;
+  const { type, wording, placement } = record;
+  if (type !== "notice-seen" || !isWording(wording) || !isPlacement(placement)) {
+    return null;
+  }
+  const address = sender.frameId === 0 ? sender.url : sender.tab?.url;
+  if (address === undefined || !URL.canParse(address)) {
+    return null;
+  }
+  const parsed = new URL(address);
+  if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.host === "") {
+    return null;
+  }
+  return { host: parsed.host, wording, placement };
 }
 
 /** Read one stored record, or null when it isn't one. */
